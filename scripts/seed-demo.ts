@@ -397,6 +397,8 @@ for (const p of personas) {
       mcqs[3]!.id,
       attempt.id,
     );
+    // As a real start does: the maximum is known from the first minute, the score only after submitting.
+    recomputeAttemptScore(ctx, attempt.id);
     links.push(`${p.name} (in progress): ${origin}/c/${candidate.invite_token}`);
     continue;
   }

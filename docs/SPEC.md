@@ -70,10 +70,12 @@ docs/          this spec, the question-upload guide, deployment guide
 - **Open-link tests**: anyone with the share link `/t/:shareToken` (plus the optional access code)
   self-registers, which creates the candidate and redirects to the personal link. The browser remembers
   the personal link (localStorage) so reopening the share link resumes.
-  - Registering an email that already exists: if that candidate has **no attempt yet**, registration is
-    idempotent (details are updated and the same personal link is returned). If an attempt exists, the API
-    answers `409 already_registered`; the student must use the original browser or get their personal
-    link from the invigilator (admins can copy it from the console).
+  - Registering an email that already exists (self-registered or added by an admin, started or not)
+    answers `409 already_registered` and changes nothing. The personal link is a credential and anybody
+    can type somebody else's address, so it is never handed out for an email: the student uses the
+    original browser, or gets the personal link from the organisers (admins can copy it from the console).
+    An open link cannot stop someone registering an address before its owner does; the owner is then
+    refused and the organisers delete that candidate. Invite-only tests do not have this limit.
 - An **attempt** is created when the candidate presses Start (one attempt per candidate). Starting or
   resuming issues a fresh **attempt token** (Bearer token, stored hashed); issuing a new one invalidates
   the previous one, so only one browser session is live at a time. A stale session gets

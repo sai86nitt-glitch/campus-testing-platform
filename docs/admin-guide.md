@@ -69,6 +69,17 @@ workbook format back, so a paper can be edited in Excel or moved to another test
 
 A personal link is that candidate's key to the test: whoever has it can take the test in their name.
 
+- **An email address registers once.** A second registration with the same address is refused, so a
+  student cannot get a classmate's link by typing their address. A student who has lost the link before
+  starting (registered on a phone, cleared the browser) asks you: copy their personal link from the
+  **Candidates** tab and send it to them. Candidates you add yourself always use their personal link, also
+  on an open-link test.
+- **An open link does not check who is typing.** Whoever registers an address first has it: the real
+  owner is then refused and will tell you. Delete that candidate in the Candidates tab and let the student
+  register again. For the same reason a student can register a made-up address first and read the paper
+  before taking it under their own name. When that matters — a real selection round rather than a practice
+  test — use **Invite-only** and send the personal links to addresses you trust.
+
 ## 5. Publish
 
 A new test is a **draft**: candidates see "not available". The Overview tab lists anything that still

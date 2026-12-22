@@ -58,7 +58,14 @@ export function requireSameOrigin(ctx: AppContext): RequestHandler {
       allowed.add('http://127.0.0.1:5173');
     }
     if (allowed.has(origin)) return next();
-    next(new HttpError('forbidden', 'Cross-site request blocked'));
+    // Almost always our own console behind a proxy or a domain the server was not told about, so the
+    // message is for the person setting the server up. (A real cross-site caller never gets to read it.)
+    next(
+      new HttpError(
+        'forbidden',
+        'This request was blocked because it came from a different address than this server expects. If you open the console through a proxy or your own domain, set BASE_URL to the address in the address bar and TRUST_PROXY=1, then restart the server (see docs/deployment.md).',
+      ),
+    );
   };
 }
 

@@ -10,7 +10,15 @@
  *
  * Keep this file free of Node- or DOM-specific APIs.
  */
-import { WASI, File, OpenFile, PreopenDirectory, Fd, wasi as defs } from '@bjorn3/browser_wasi_shim';
+import {
+  WASI,
+  File,
+  OpenFile,
+  OpenDirectory,
+  PreopenDirectory,
+  Fd,
+  wasi as defs,
+} from '@bjorn3/browser_wasi_shim';
 
 const WASM_PAGE = 65536;
 
@@ -58,6 +66,159 @@ export function stackGuardTouched(buffer) {
   for (let i = 0; i < words.length; i += 1) if (words[i] !== 0) return true;
   return false;
 }
+
+/**
+ * What one run may put into its /sandbox folder. The folder is kept in the memory of the host (a worker
+ * thread of the server, or the candidate's browser tab), outside the WebAssembly memory limit, and the WASI
+ * shim lets a file grow without bound: a program that writes files in a loop would take gigabytes from
+ * the server. Past the allowance, writing and creating fail with "No space left on device".
+ */
+export const PYTHON_FILE_LIMITS = Object.freeze({
+  /** Bytes by which the program may grow its files over the whole run. Deleting a file gives nothing back. */
+  maxBytes: 8 * 1024 * 1024,
+  /** Files, folders and hard links the program may create over the whole run. */
+  maxEntries: 256,
+});
+
+/** The allowance of one run. Every descriptor the program opens is checked against the same one. */
+class FileAllowance {
+  constructor() {
+    this.bytesLeft = PYTHON_FILE_LIMITS.maxBytes;
+    this.entriesLeft = PYTHON_FILE_LIMITS.maxEntries;
+    /**
+     * The largest size each file has been charged for. Growing back to it (a file opened with "w" again)
+     * is free; a deleted file keeps its charge, because a descriptor that is still open keeps its bytes.
+     * @type {WeakMap<object, number>}
+     */
+    this.peaks = new WeakMap();
+  }
+
+  /**
+   * Whether the file may be `end` bytes long; the growth is charged when it may.
+   * @param {File} file
+   * @param {bigint} end
+   */
+  grow(file, end) {
+    const peak = this.peaks.get(file) ?? file.data.byteLength;
+    if (end <= BigInt(peak)) return true;
+    const extra = end - BigInt(peak);
+    if (extra > BigInt(this.bytesLeft)) return false;
+    this.bytesLeft -= Number(extra);
+    this.peaks.set(file, Number(end));
+    return true;
+  }
+
+  /**
+   * What the program gets for something it opened: a descriptor that keeps to this allowance.
+   * @param {Fd} fd
+   */
+  guard(fd) {
+    if (fd instanceof OpenFile) {
+      const file = new GuardedFile(fd.file, this);
+      file.file_pos = fd.file_pos;
+      return file;
+    }
+    if (fd instanceof OpenDirectory) {
+      const directory = new GuardedDirectory(fd.dir);
+      directory.allowance = this;
+      return directory;
+    }
+    return fd;
+  }
+}
+
+/** An open file that cannot grow past the allowance. The shim itself never refuses to grow a file, and
+ *  does not check that a file is writable before it resizes it. */
+class GuardedFile extends OpenFile {
+  /**
+   * @param {File} file
+   * @param {FileAllowance} allowance
+   */
+  constructor(file, allowance) {
+    super(file);
+    this.allowance = allowance;
+  }
+  /**
+   * @param {bigint} offset
+   * @param {bigint} len
+   */
+  fd_allocate(offset, len) {
+    if (this.file.readonly) return defs.ERRNO_BADF;
+    if (!this.allowance.grow(this.file, offset + len)) return defs.ERRNO_NOSPC;
+    return super.fd_allocate(offset, len);
+  }
+  /** @param {bigint} size */
+  fd_filestat_set_size(size) {
+    if (this.file.readonly) return defs.ERRNO_BADF;
+    if (!this.allowance.grow(this.file, size)) return defs.ERRNO_NOSPC;
+    return super.fd_filestat_set_size(size);
+  }
+  /** @param {Uint8Array} data */
+  fd_write(data) {
+    if (!this.file.readonly && !this.allowance.grow(this.file, this.file_pos + BigInt(data.byteLength))) {
+      return { ret: defs.ERRNO_NOSPC, nwritten: 0 };
+    }
+    return super.fd_write(data);
+  }
+  /**
+   * @param {Uint8Array} data
+   * @param {bigint} offset
+   */
+  fd_pwrite(data, offset) {
+    if (!this.file.readonly && !this.allowance.grow(this.file, offset + BigInt(data.byteLength))) {
+      return { ret: defs.ERRNO_NOSPC, nwritten: 0 };
+    }
+    return super.fd_pwrite(data, offset);
+  }
+}
+
+/**
+ * A directory descriptor that hands out guarded descriptors only. Files can be opened relative to any
+ * directory descriptor, so the /sandbox folder and every folder opened inside it are of this kind.
+ * @template {typeof OpenDirectory} T
+ * @param {T} Base
+ */
+const guarded = (Base) =>
+  class extends Base {
+    /** @type {FileAllowance} set right after construction (the two base classes take different arguments) */
+    allowance = /** @type {any} */ (null);
+
+    /**
+     * @param {number} dirflags
+     * @param {string} path
+     * @param {number} oflags
+     * @param {bigint} rightsBase
+     * @param {bigint} rightsInheriting
+     * @param {number} fdFlags
+     */
+    path_open(dirflags, path, oflags, rightsBase, rightsInheriting, fdFlags) {
+      // Creating a folder comes through here as well (the shim's path_create_directory calls path_open).
+      const creates =
+        (oflags & defs.OFLAGS_CREAT) !== 0 && this.path_filestat_get(0, path).ret === defs.ERRNO_NOENT;
+      if (creates && this.allowance.entriesLeft <= 0) return { ret: defs.ERRNO_NOSPC, fd_obj: null };
+      const opened = super.path_open(dirflags, path, oflags, rightsBase, rightsInheriting, fdFlags);
+      if (opened.fd_obj == null) return opened;
+      if (creates) this.allowance.entriesLeft -= 1;
+      return { ret: opened.ret, fd_obj: this.allowance.guard(opened.fd_obj) };
+    }
+
+    /**
+     * @param {string} path
+     * @param {any} inode
+     * @param {boolean} allowDir true when the shim moves an entry (a rename), false for a new hard link
+     */
+    path_link(path, inode, allowDir) {
+      // A rename adds no entry, and refusing its second half would lose the file.
+      if (allowDir) return super.path_link(path, inode, allowDir);
+      if (this.allowance.entriesLeft <= 0) return defs.ERRNO_NOSPC;
+      const ret = super.path_link(path, inode, allowDir);
+      if (ret === defs.ERRNO_SUCCESS) this.allowance.entriesLeft -= 1;
+      return ret;
+    }
+  };
+
+const GuardedDirectory = guarded(OpenDirectory);
+const GuardedPreopenDirectory = guarded(PreopenDirectory);
 
 class OutputLimitError extends Error {}
 
@@ -128,11 +289,14 @@ export function runPythonSync(module, options) {
     }
   };
 
+  const allowance = new FileAllowance();
+  const sandbox = new GuardedPreopenDirectory('/sandbox', new Map([['main.py', new File(enc.encode(code))]]));
+  sandbox.allowance = allowance;
   const fds = [
-    new OpenFile(new File(enc.encode(stdin.replace(/\r\n?/g, '\n')), { readonly: true })),
+    new GuardedFile(new File(enc.encode(stdin.replace(/\r\n?/g, '\n')), { readonly: true }), allowance),
     new CaptureFd(sink('stdout')),
     new CaptureFd(sink('stderr')),
-    new PreopenDirectory('/sandbox', new Map([['main.py', new File(enc.encode(code))]])),
+    sandbox,
   ];
   const env = ['PYTHONDONTWRITEBYTECODE=1', 'PYTHONUTF8=1', 'PYTHONIOENCODING=utf-8', 'HOME=/sandbox'];
   const wasi = new WASI(['python', '/sandbox/main.py'], env, fds, { debug: false });

@@ -3,6 +3,7 @@ import { Play, Square } from 'lucide-react';
 import { Prec } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { LIMITS, PYTHON } from '../../../../../shared/constants';
+import { PYTHON_FILE_LIMITS } from '../../../../../shared/python/runner-core.js';
 import { CodeEditor } from '../../../components/CodeEditor';
 import {
   Alert,
@@ -248,6 +249,10 @@ function RulesCard() {
           </li>
           <li>Memory: {PYTHON.memoryLimitMb} MB</li>
           <li>Printed output: {PYTHON.maxOutputBytes / (1024 * 1024)} MB</li>
+          <li>
+            Files the program writes: {PYTHON_FILE_LIMITS.maxBytes / (1024 * 1024)} MB in all, in its own
+            empty folder, which is gone when the run ends
+          </li>
           <li>
             Recursion through <Code>functools.lru_cache</Code> or <Code>cache</Code> ends with a{' '}
             <Code>RecursionError</Code> beyond about 150 nested calls, whatever the recursion limit is set to.

@@ -140,7 +140,9 @@ function errorHandler(ctx: AppContext): ErrorRequestHandler {
       status = 400;
       body = { error: { code: 'bad_request', message: 'Unexpected upload' } };
     } else {
-      ctx.logger.error('Unhandled error', { method: req.method, path: req.path, ...errorFields(err) });
+      // A share link or a personal link in the path is a credential: it does not belong in a log file.
+      const path = req.path.replace(/^(\/api\/(?:candidate|public\/tests)\/)[^/]+/, '$1…');
+      ctx.logger.error('Unhandled error', { method: req.method, path, ...errorFields(err) });
     }
     if (res.headersSent) {
       res.end();

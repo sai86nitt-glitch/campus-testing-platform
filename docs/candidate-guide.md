@@ -19,6 +19,10 @@ You receive either a link for everybody or a link of your own.
   has on record. You then land on your personal page.
 - **Your personal page is your way back into the test.** Its address works on any computer. Bookmark it or
   keep the link, and do not share it: whoever opens it takes the test as you.
+- **You register once.** A second registration with the same email address is refused, and nobody else
+  can get your link by typing your address. If you registered on your phone, send yourself the personal
+  link (**Copy personal link**) and open it on the computer. If you have lost it, open the test link in
+  the browser you registered in, or ask the organisers for your personal link.
 
 The personal page shows the duration, the number of questions and the rules of this test, and runs a
 **system check** (computer, browser, single screen, fullscreen). If an item fails, the page says what to

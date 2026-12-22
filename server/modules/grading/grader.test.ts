@@ -17,6 +17,7 @@ import {
 import { PYTHON } from '../../../shared/constants';
 import type { CodingQuestion, RunResult, TestCaseInput } from '../../../shared/types';
 import { finalizeAttempt } from '../lifecycle';
+import { INTERRUPTED_MESSAGE } from './grader';
 import { MAX_GRADING_TRIES, regradeTest, resetAttemptGrading, startGrader } from './index';
 
 type Handler = (request: PythonRunRequest) => Partial<RunResult> | Promise<Partial<RunResult>>;
@@ -660,6 +661,32 @@ describe('grader', () => {
       ['done', 1],
     ]);
     expect(answer(interrupted.answerId).auto_score).toBe(10);
+    expect(answer(waiting.answerId).auto_score).toBe(10);
+  });
+
+  it('gives up on a job that was running each time the server stopped, instead of running it at every start', async () => {
+    const { testId, coding } = await setup();
+    const poison = submitCode(testId, coding, 'poison');
+    const waiting = submitCode(testId, coding, 'waiting');
+    // Claimed for the last allowed try, and the process died again before any outcome was stored.
+    h.ctx.db
+      .prepare("UPDATE grading_jobs SET status = 'running', tries = ?, started_at = ? WHERE answer_id = ?")
+      .run(MAX_GRADING_TRIES, h.ctx.now(), poison.answerId);
+
+    const grader = h.startGrader();
+    await grader.whenIdle();
+
+    expect(jobs().map((j) => [j.status, j.tries])).toEqual([
+      ['failed', MAX_GRADING_TRIES],
+      ['done', 1],
+    ]);
+    // Not scored 0: it shows up for an admin to mark or to grade again.
+    expect(answer(poison.answerId).auto_score).toBeNull();
+    expect(JSON.parse(answer(poison.answerId).grading_detail!)).toMatchObject({
+      error: INTERRUPTED_MESSAGE,
+      cases: [],
+    });
+    expect(attemptRow(poison.attempt.id).grading_status).toBe('needs_review');
     expect(answer(waiting.answerId).auto_score).toBe(10);
   });
 

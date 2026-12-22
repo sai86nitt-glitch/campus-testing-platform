@@ -1,12 +1,7 @@
 /** Self-registration through the share link of an open test (SPEC §3). */
 import type { AppContext } from '../../context';
 import { tx } from '../../db';
-import {
-  getAttemptRowByCandidate,
-  getTestRowByShareToken,
-  questionCounts,
-  testSettings,
-} from '../../db/queries';
+import { getTestRowByShareToken, questionCounts, testSettings } from '../../db/queries';
 import type { CandidateRow } from '../../db/rows';
 import { linkToken, safeEqual } from '../../lib/crypto';
 import { HttpError } from '../../lib/errors';
@@ -56,8 +51,6 @@ function resolveOptionalFields(
 
 export interface RegistrationResult {
   inviteToken: string;
-  /** False when an existing registration (without an attempt) was updated. */
-  created: boolean;
 }
 
 export function registerCandidate(ctx: AppContext, shareToken: string, rawBody: unknown): RegistrationResult {
@@ -92,48 +85,34 @@ export function registerCandidate(ctx: AppContext, shareToken: string, rawBody: 
 
   return tx(db, () => {
     const existing = db
-      .prepare('SELECT * FROM candidates WHERE test_id = ? AND email = ?')
-      .get(test.id, body.email) as CandidateRow | undefined;
-
-    if (!existing) {
-      const inviteToken = linkToken();
-      db.prepare(
-        `INSERT INTO candidates (test_id, name, email, roll_number, college, branch, phone, invite_token, source,
-                                 created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'self', ?)`,
-      ).run(
-        test.id,
-        body.name,
-        body.email,
-        fields.rollNumber ?? '',
-        fields.college ?? '',
-        fields.branch ?? '',
-        fields.phone ?? '',
-        inviteToken,
-        ctx.now(),
-      );
-      return { inviteToken, created: true };
-    }
-
-    if (getAttemptRowByCandidate(db, existing.id)) {
+      .prepare('SELECT id FROM candidates WHERE test_id = ? AND email = ?')
+      .get(test.id, body.email) as Pick<CandidateRow, 'id'> | undefined;
+    // The personal link is the candidate's credential (SPEC §3), and anybody can type somebody else's
+    // email address: an address that is already on the list gets neither its link nor new details, whether
+    // or not the test has been started. One answer for both cases, so it does not tell who has started.
+    if (existing) {
       throw new HttpError(
         'already_registered',
-        'This email address is already registered for this test and the test has been started. Continue in the browser you started in, or ask the invigilator for your personal link.',
+        'This email address is already registered for this test. Use your personal link instead: open this page in the browser you registered in, or open the link the organisers sent you. If you cannot find it, ask the organisers for your personal link.',
       );
     }
 
-    // A hidden field was not on the form, so whatever is stored (for example from the admin's upload)
-    // stays; every field the student could see is replaced by what they typed now.
+    const inviteToken = linkToken();
     db.prepare(
-      'UPDATE candidates SET name = ?, roll_number = ?, college = ?, branch = ?, phone = ? WHERE id = ?',
+      `INSERT INTO candidates (test_id, name, email, roll_number, college, branch, phone, invite_token, source,
+                               created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'self', ?)`,
     ).run(
+      test.id,
       body.name,
-      fields.rollNumber ?? existing.roll_number,
-      fields.college ?? existing.college,
-      fields.branch ?? existing.branch,
-      fields.phone ?? existing.phone,
-      existing.id,
+      body.email,
+      fields.rollNumber ?? '',
+      fields.college ?? '',
+      fields.branch ?? '',
+      fields.phone ?? '',
+      inviteToken,
+      ctx.now(),
     );
-    return { inviteToken: existing.invite_token, created: false };
+    return { inviteToken };
   });
 }

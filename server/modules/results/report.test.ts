@@ -289,9 +289,8 @@ describe('Summary', () => {
       'Never Started',
     ]);
     expect(columnValues(summary, 'Rank')).toEqual([1, 2, 2, 4, null, null]);
-    // A test that is still being written has no score yet, and is not "out of 0" either.
+    // A test that is still being written has no score yet.
     expect(columnValues(summary, 'Score')).toEqual([12, 8, 8, 3, null, null]);
-    expect(columnValues(summary, 'Max score').slice(4)).toEqual([null, null]);
   });
 
   it('says Pass, Fail, Pending or nothing', async () => {

@@ -36,6 +36,8 @@ export const PYTHON_MEMORY_LAYOUT: Readonly<{
   initialPages: number;
 }>;
 export function stackGuardTouched(buffer: ArrayBufferLike): boolean;
+/** What one run may put into its /sandbox folder; past it, writing fails with "No space left on device". */
+export const PYTHON_FILE_LIMITS: Readonly<{ maxBytes: number; maxEntries: number }>;
 /** Added to stderr after an uncaught RecursionError. */
 export const RECURSION_NOTE: string;
 

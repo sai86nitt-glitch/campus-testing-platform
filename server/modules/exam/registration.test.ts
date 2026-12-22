@@ -349,7 +349,8 @@ describe('POST /api/public/tests/:shareToken/register', () => {
   });
 
   describe('an email that is already registered', () => {
-    it('updates the details and returns the same link while the test has not been started', async () => {
+    // The personal link is the credential, and anybody can type a classmate's email address.
+    it('answers 409 and gives away neither the link nor a change of details before the test is started', async () => {
       const test = readyTest({
         settings: { candidateFields: { rollNumber: 'optional', college: 'optional' } },
       });
@@ -361,51 +362,46 @@ describe('POST /api/public/tests/:shareToken/register', () => {
       expect(first.status).toBe(201);
 
       const again = await client.register(test.share_token, {
-        name: 'Asha R. Rao',
+        name: 'Somebody Else',
         email: 'ASHA@example.com',
         rollNumber: '21CS043',
       });
-      expect(again.status).toBe(200);
-      expect(again.body).toEqual({ inviteToken: first.body.inviteToken });
+      expect(again.status).toBe(409);
+      expect(again.body.error.code).toBe('already_registered');
+      expect(again.body.error.message).toContain('ask the organisers for your personal link');
+      expect(JSON.stringify(again.body)).not.toContain(first.body.inviteToken);
 
-      const rows = candidatesOf(test.id);
-      expect(rows).toHaveLength(1);
-      // Every field the form showed is replaced by what was typed this time, including the one left empty.
-      expect(rows[0]).toMatchObject({
-        name: 'Asha R. Rao',
+      expect(candidatesOf(test.id)).toHaveLength(1);
+      expect(candidatesOf(test.id)[0]).toMatchObject({
+        name: 'Asha Rao',
         email: 'asha@example.com',
-        roll_number: '21CS043',
-        college: '',
+        roll_number: '21CS042',
+        college: 'NIT',
         source: 'self',
+        invite_token: first.body.inviteToken,
       });
     });
 
-    it('keeps what the admin entered in a field the form does not show', async () => {
-      const test = readyTest({
-        settings: { candidateFields: { rollNumber: 'hidden', college: 'optional' } },
-      });
+    it('does not hand out the link of a candidate the organisers added either', async () => {
+      const test = readyTest({ settings: { candidateFields: { college: 'optional' } } });
       const invited = seedCandidate(h.ctx, test.id, {
         email: asha.email,
         name: 'A. Rao',
-        rollNumber: 'ADMIN-17',
         college: 'Old College',
       });
-      const res = await client.register(test.share_token, {
-        ...asha,
-        rollNumber: 'SNEAKY',
-        college: 'New College',
-      });
-      expect(res.status).toBe(200);
-      expect(res.body.inviteToken).toBe(invited.invite_token);
+      const res = await client.register(test.share_token, { ...asha, college: 'New College' });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('already_registered');
+      expect(JSON.stringify(res.body)).not.toContain(invited.invite_token);
       expect(candidatesOf(test.id)[0]).toMatchObject({
-        name: 'Asha Rao',
-        roll_number: 'ADMIN-17',
-        college: 'New College',
+        name: 'A. Rao',
+        college: 'Old College',
         source: 'invited',
+        invite_token: invited.invite_token,
       });
     });
 
-    it('still applies the access code and the required fields', async () => {
+    it('still checks the access code and the required fields first', async () => {
       const test = readyTest({
         accessCode: 'Drive2026',
         settings: { candidateFields: { rollNumber: 'required' } },
@@ -421,6 +417,21 @@ describe('POST /api/public/tests/:shareToken/register', () => {
       const noRoll = await client.register(test.share_token, { ...asha, accessCode: 'Drive2026' });
       expect(noRoll.body.error.code).toBe('validation_error');
       expect(candidatesOf(test.id)[0]).toMatchObject({ roll_number: '1' });
+    });
+
+    it('does not tell whether the test has been started', async () => {
+      const test = readyTest();
+      seedSampleQuestions(h.ctx, test.id);
+      const waiting = await client.register(test.share_token, asha);
+      const other = { name: 'Vikram Shah', email: 'vikram@example.com' };
+      const started = await client.register(test.share_token, other);
+      expect((await client.start(started.body.inviteToken)).status).toBe(201);
+
+      const first = await client.register(test.share_token, asha);
+      const second = await client.register(test.share_token, other);
+      expect(first.status).toBe(409);
+      expect(second.body).toEqual(first.body);
+      expect(waiting.status).toBe(201);
     });
 
     it('answers 409 already_registered once the test has been started, and changes nothing', async () => {

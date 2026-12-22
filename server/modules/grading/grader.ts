@@ -26,6 +26,9 @@ import { recomputeAttemptScore } from './scoring';
 
 /** SPEC §8: a job that hits an internal error is retried twice, so it gets three tries in total. */
 export const MAX_GRADING_TRIES = 3;
+/** Stored on an answer whose grading never finished because the server stopped during each try. */
+export const INTERRUPTED_MESSAGE =
+  'The server stopped each time it graded this answer. Mark it by hand, or run the grading again.';
 
 /** How long the loop waits before looking at the queue again after the database refused a claim. */
 const PUMP_RETRY_MS = 1_000;
@@ -357,8 +360,35 @@ export function startGrader(ctx: AppContext): GraderHandle {
     settleIdle();
   }
 
-  // Jobs a previous process was running when it stopped never finished: run them again.
-  db.prepare("UPDATE grading_jobs SET status = 'queued' WHERE status = 'running'").run();
+  // Jobs a previous process was running when it stopped never finished: run them again. A job that was
+  // running at every one of its tries is the exception: if grading that answer is what stops the process,
+  // running it at each start would keep the server down for as long as the answer is in the queue.
+  tx(db, () => {
+    const now = ctx.now();
+    const stuck = db
+      .prepare(
+        `SELECT j.id, j.answer_id, a.attempt_id FROM grading_jobs j JOIN answers a ON a.id = j.answer_id
+          WHERE j.status = 'running' AND j.tries >= ?`,
+      )
+      .all(MAX_GRADING_TRIES) as { id: number; answer_id: number; attempt_id: number }[];
+    for (const job of stuck) {
+      db.prepare("UPDATE grading_jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?").run(
+        INTERRUPTED_MESSAGE,
+        now,
+        job.id,
+      );
+      db.prepare('UPDATE answers SET auto_score = NULL, grading_detail = ? WHERE id = ?').run(
+        JSON.stringify(buildDetail([], now, INTERRUPTED_MESSAGE)),
+        job.answer_id,
+      );
+      recomputeAttemptScore(ctx, job.attempt_id);
+      ctx.logger.error('Grading was interrupted at every try; the answer needs manual review', {
+        jobId: job.id,
+        answerId: job.answer_id,
+      });
+    }
+    db.prepare("UPDATE grading_jobs SET status = 'queued' WHERE status = 'running'").run();
+  });
   ctx.kickGrader = kick;
   kick();
 

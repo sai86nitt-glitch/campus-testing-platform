@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '../shared/constants';
-import { createHarness, seedTest } from './testing';
+import { createHarness, seedCandidate, seedTest } from './testing';
 
 const bigQuestions = () =>
   Array.from({ length: 150 }, (_, i) => ({
@@ -10,6 +10,28 @@ const bigQuestions = () =>
   }));
 
 describe('request handling', () => {
+  it('keeps share links and personal links out of the error log', async () => {
+    const h = await createHarness();
+    const test = seedTest(h.ctx);
+    const candidate = seedCandidate(h.ctx, test.id);
+    const logged: unknown[] = [];
+    vi.spyOn(h.ctx.logger, 'error').mockImplementation((_message, fields) => void logged.push(fields));
+    vi.spyOn(h.ctx, 'now').mockImplementation(() => {
+      throw new Error('the clock broke');
+    });
+    try {
+      expect((await h.anon.get(`/api/candidate/${candidate.invite_token}`)).status).toBe(500);
+      expect((await h.anon.get(`/api/public/tests/${test.share_token}`)).status).toBe(500);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    // The links are credentials; the rest of the path still says which route failed.
+    expect(logged).toMatchObject([{ path: '/api/candidate/…' }, { path: '/api/public/tests/…' }]);
+    expect(JSON.stringify(logged)).not.toContain(candidate.invite_token);
+    expect(JSON.stringify(logged)).not.toContain(test.share_token);
+    await h.close();
+  });
+
   it('answers 400, not 500, for a path that is not valid percent-encoding', async () => {
     const h = await createHarness();
     const res = await h.agent.get('/api/admin/tests/%E0%A4%A');

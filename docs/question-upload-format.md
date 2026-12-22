@@ -114,9 +114,10 @@ candidate's browser (the Run button) and on the server (grading):
 
 - no network, no other programs, no threads, no files apart from the ones the program writes itself, and
   no third-party packages (`numpy`, `pandas` and the like are not available);
-- 256 MB of memory, 1 MB of output and the question's time limit per test case. Programs take 5 to 10 times
-  as long as in a normally installed Python, and candidates' laptops differ, so set time limits with a
-  margin: the default of 10 seconds suits almost every campus-level problem;
+- 256 MB of memory, 1 MB of output, 8 MB of files written (in a folder of its own that is gone when the
+  run ends) and the question's time limit per test case. Programs take 5 to 10 times as long as in a
+  normally installed Python, and candidates' laptops differ, so set time limits with a margin: the default
+  of 10 seconds suits almost every campus-level problem;
 - recursion: plain recursive functions work up to Python's own limit (1,000 calls unless the program raises
   it with `sys.setrecursionlimit`). Recursion that passes through `functools.lru_cache` / `functools.cache`
   stops with a `RecursionError` after about 150 nested calls, whatever the limit is — if a problem invites

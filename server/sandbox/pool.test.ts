@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
+import { PYTHON_FILE_LIMITS } from '../../shared/python/runner-core.js';
 import { PythonPool } from './pool';
 
 const wasmPath = fileURLToPath(new URL('../../runtime/python/python.wasm', import.meta.url));
@@ -164,6 +165,119 @@ describe('PythonPool', () => {
         'blocked FileNotFoundError',
         'no network OSError',
         'no processes OSError',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('lets a program keep files in its own folder', async () => {
+    const code = [
+      'import os',
+      'os.makedirs("/sandbox/out/deep")',
+      'with open("/sandbox/out/deep/notes.txt", "w") as f:',
+      '    f.write("line 1\\nline 2\\n")',
+      // Writing the same file again and again, and moving files about, uses nothing up.
+      'for _ in range(300):',
+      '    with open("/sandbox/out/scratch.bin", "wb") as f:',
+      '        f.write(b"x" * 100_000)',
+      'for _ in range(300):',
+      '    os.rename("/sandbox/out/deep/notes.txt", "/sandbox/notes.txt")',
+      '    os.rename("/sandbox/notes.txt", "/sandbox/out/deep/notes.txt")',
+      'os.rename("/sandbox/out/deep/notes.txt", "/sandbox/notes.txt")',
+      'with open("/sandbox/notes.txt", "a") as f:',
+      '    f.write("line 3\\n")',
+      'print(open("/sandbox/notes.txt").read().split())',
+      'print(sorted(os.listdir("/sandbox")), os.path.getsize("/sandbox/out/scratch.bin"))',
+    ].join('\n');
+    const r = await pool.run({ code });
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe(
+      "['line', '1', 'line', '2', 'line', '3']\n['main.py', 'notes.txt', 'out'] 100000\n",
+    );
+  });
+
+  // The folder lives in the server's memory, outside the WebAssembly limit: without an allowance one
+  // answer could take gigabytes while it is being graded.
+  it('stops a program that fills its folder, by every way a file can grow', async () => {
+    const code = [
+      'import os, errno',
+      'def attempt(label, action):',
+      '    try:',
+      '        action(); print(label, "ALLOWED")',
+      '    except OSError as e:',
+      '        print(label, errno.errorcode[e.errno])',
+      'written = 0',
+      'try:',
+      '    with open("/sandbox/big.bin", "wb", buffering=0) as f:',
+      '        while True:',
+      '            written += f.write(b"x" * 65536)',
+      'except OSError as e:',
+      '    print("write", errno.errorcode[e.errno], written)',
+      // Deleting the file gives nothing back: a descriptor that is still open would keep its bytes.
+      'os.remove("/sandbox/big.bin")',
+      'fd = os.open("/sandbox/small.bin", os.O_WRONLY | os.O_CREAT)',
+      'attempt("after delete", lambda: os.write(fd, b"x"))',
+      'attempt("pwrite", lambda: os.pwrite(fd, b"x", 1 << 30))',
+      'attempt("truncate", lambda: os.ftruncate(fd, 1 << 30))',
+      'attempt("allocate", lambda: os.posix_fallocate(fd, 0, 1 << 30))',
+      // Files can be opened relative to a directory descriptor as well.
+      'folder = os.open("/sandbox", os.O_RDONLY | os.O_DIRECTORY)',
+      'other = os.open("other.bin", os.O_WRONLY | os.O_CREAT, dir_fd=folder)',
+      'attempt("through a folder", lambda: os.write(other, b"x"))',
+      // Standard input is a file of the same kind, and it is not the program's to resize.
+      'attempt("stdin", lambda: os.ftruncate(0, 1 << 30))',
+      'print(input())',
+    ].join('\n');
+    const r = await pool.run({ code, stdin: 'still readable\n' });
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe(
+      [
+        `write ENOSPC ${PYTHON_FILE_LIMITS.maxBytes}`,
+        'after delete ENOSPC',
+        'pwrite ENOSPC',
+        'truncate ENOSPC',
+        'allocate ENOSPC',
+        'through a folder ENOSPC',
+        'stdin EBADF',
+        'still readable',
+        '',
+      ].join('\n'),
+    );
+    expect(r.status).toBe('ok');
+  });
+
+  it('limits how many files and folders a program creates', async () => {
+    const code = [
+      'import os, errno',
+      'created = 0',
+      'try:',
+      '    for i in range(10_000):',
+      '        open(f"/sandbox/f{i}", "w").close()',
+      '        created += 1',
+      'except OSError as e:',
+      '    print("files", created, errno.errorcode[e.errno])',
+      'for label, action in [',
+      '    ("folder", lambda: os.mkdir("/sandbox/more")),',
+      '    ("link", lambda: os.link("/sandbox/f0", "/sandbox/alias")),',
+      ']:',
+      '    try:',
+      '        action(); print(label, "ALLOWED")',
+      '    except OSError as e:',
+      '        print(label, errno.errorcode[e.errno])',
+      // What exists stays usable.
+      'os.rename("/sandbox/f0", "/sandbox/renamed")',
+      'with open("/sandbox/renamed", "w") as f:',
+      '    f.write("ok")',
+      'print(open("/sandbox/renamed").read(), len(os.listdir("/sandbox")))',
+    ].join('\n');
+    const r = await pool.run({ code });
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe(
+      [
+        `files ${PYTHON_FILE_LIMITS.maxEntries} ENOSPC`,
+        'folder ENOSPC',
+        'link ENOSPC',
+        `ok ${PYTHON_FILE_LIMITS.maxEntries + 1}`,
         '',
       ].join('\n'),
     );

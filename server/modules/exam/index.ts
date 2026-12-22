@@ -82,7 +82,7 @@ export function createExamRouter(ctx: AppContext): Router {
     const response: RouteResponse<'POST /api/public/tests/:shareToken/register'> = {
       inviteToken: result.inviteToken,
     };
-    res.status(result.created ? 201 : 200).json(response);
+    res.status(201).json(response);
   });
 
   // ── candidate (personal link) ──
