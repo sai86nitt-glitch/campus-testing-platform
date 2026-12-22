@@ -27,7 +27,12 @@ students take in their own browser, with proctoring signals and an Excel report 
 
 ## Try it in two minutes
 
-Requires Node.js 22.
+**Without installing anything:** on GitHub, open **Code → Codespaces → Create codespace** on this
+repository. The codespace builds the app, loads the demo data and starts it; when the terminal prints the
+address of the admin console, open it (or the forwarded port 3000 in the **Ports** tab) and sign in with
+the development account below. The forwarded address is private to your GitHub account.
+
+**On your own computer:** requires Node.js 22.
 
 ```bash
 npm ci
