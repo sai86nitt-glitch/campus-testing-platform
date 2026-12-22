@@ -111,3 +111,70 @@ test('a candidate who reloads the page comes back to the same answers and the sa
   // A reload is noted, but it is not a violation and no time away.
   expect(row.attempt).toMatchObject({ violationCount: 0, awayMs: 0 });
 });
+
+test('a second screen stops the start, and hides the test when it is connected later', async ({
+  api,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { test: seeded } = await api.createTest({ title: 'Proctoring: second screen' });
+  const candidates = [
+    await api.addCandidate(seeded.id, { name: 'Tara Bose', email: 'tara.bose@example.com' }),
+    await api.addCandidate(seeded.id, { name: 'Uma Dutt', email: 'uma.dutt@example.com' }),
+  ];
+  // What Chrome and Edge report through screen.isExtended; a headless browser has one screen only.
+  const withScreens = async (extended: boolean) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.addInitScript((value) => {
+      (window as unknown as { __extended: boolean }).__extended = value;
+      Object.defineProperty(window.screen, 'isExtended', {
+        configurable: true,
+        get: () => (window as unknown as { __extended: boolean }).__extended,
+      });
+    }, extended);
+    return context;
+  };
+
+  // Tara has a projector connected before the start: the check fails and Start stays off.
+  const first = await withScreens(true);
+  const tara = await first.newPage();
+  await openPersonalLink(tara, candidates[0]!.link, 'Tara Bose');
+  const check = tara.getByRole('listitem').filter({ hasText: 'Single screen' });
+  await expect(check).toContainText(/extra|second|another/i);
+  await expect(check).not.toContainText('Passed');
+  await tara.getByRole('checkbox').check();
+  await expect(tara.getByRole('button', { name: 'Start the test' })).toBeDisabled();
+  await first.close();
+
+  // Uma starts with one screen and plugs a second one in during the test.
+  const second = await withScreens(false);
+  const uma = await second.newPage();
+  await openPersonalLink(uma, candidates[1]!.link, 'Uma Dutt');
+  await startTest(uma);
+  await expect(uma.getByRole('radio', { name: 'New Delhi' })).toBeVisible();
+  await uma.evaluate(() => {
+    (window as unknown as { __extended: boolean }).__extended = true;
+  });
+  const cover = uma.getByRole('alertdialog', { name: 'Disconnect your extra screen' });
+  await expect(cover).toContainText('The timer is still running.');
+  await expect(uma.getByRole('radio', { name: 'New Delhi' })).toBeHidden();
+  await uma.evaluate(() => {
+    (window as unknown as { __extended: boolean }).__extended = false;
+  });
+  await expect(cover).toBeHidden();
+  await expect(uma.getByRole('radio', { name: 'New Delhi' })).toBeVisible();
+
+  // The page reports the episode with its next save; the organiser then sees it as a violation.
+  const umaAttempt = async () => {
+    const results = await api.results(seeded.id);
+    return results.rows.find((r) => r.candidate.email === 'uma.dutt@example.com')!.attempt!;
+  };
+  await expect
+    .poll(async () => (await umaAttempt()).eventCounts.multiple_monitors, { timeout: 20_000 })
+    .toBe(1);
+  expect((await umaAttempt()).violationCount).toBe(1);
+  await second.close();
+
+  const results = await api.results(seeded.id);
+  expect(results.rows.find((r) => r.candidate.email === 'tara.bose@example.com')!.attempt).toBeNull();
+});

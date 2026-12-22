@@ -217,7 +217,7 @@ export const PROCTOR_TUNING = {
   /** Away episodes shorter than this are ignored (spurious blur during fullscreen transitions etc.). */
   awayDebounceMs: 400,
   /** How often screen.isExtended is polled in addition to the change event. */
-  monitorPollMs: 3_000,
+  monitorPollMs: 1_000,
   /** How often the test page checks that it is still running. */
   stallPollMs: 2_000,
   /** A visible test page whose timers did not run for this long was asleep or suspended (page_stalled). */

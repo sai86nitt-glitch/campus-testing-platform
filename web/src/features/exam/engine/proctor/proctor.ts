@@ -150,7 +150,9 @@ export function createProctor(options: ProctorOptions, adapter: ProctorAdapter):
     let block: ProctorBlock | null = null;
     if (running) {
       if (role === 'secondary') block = 'second_tab';
-      else if (watchMonitors && multipleMonitors === true) block = 'multiple_monitors';
+      // From the recorded episode, not from the screen itself: the test is never hidden for something
+      // the organisers will not find in the report.
+      else if (monitorEpisode !== null) block = 'multiple_monitors';
       else if (needsFullscreen) block = 'fullscreen';
     }
     const awayConfirmed = away !== null && away.confirmed;

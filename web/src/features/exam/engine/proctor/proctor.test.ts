@@ -527,6 +527,20 @@ describe('extra displays', () => {
     expect(events()[0]).toMatchObject({ type: 'multiple_monitors' });
   });
 
+  it('never hides the test for a display that is not on record yet', () => {
+    const { adapter, proctor, events, states } = setup(rules);
+    proctor.start();
+    adapter.extended = true;
+    // Something else publishes the state before the poll has looked at the screen.
+    adapter.blur();
+    adapter.focus();
+    expect(proctor.getState()).toMatchObject({ multipleMonitors: true, block: null });
+    expect(states.some((state) => state.block === 'multiple_monitors')).toBe(false);
+    adapter.advance(PROCTOR_TUNING.monitorPollMs);
+    expect(proctor.getState().block).toBe('multiple_monitors');
+    expect(events().map((event) => event.type)).toEqual(['multiple_monitors']);
+  });
+
   it('a display that is already connected at the start is recorded at once', () => {
     const { adapter, proctor, events } = setup(rules);
     adapter.extended = true;
