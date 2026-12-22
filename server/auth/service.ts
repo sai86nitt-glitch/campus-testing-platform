@@ -3,7 +3,7 @@ import type { AdminRow } from '../db/rows';
 import { toAdminUser } from '../db/queries';
 import { hashPassword, randomToken, sha256, verifyPassword } from '../lib/crypto';
 import { conflict, HttpError, notFound } from '../lib/errors';
-import type { AdminRole } from '../../shared/constants';
+import { LIMITS, type AdminRole } from '../../shared/constants';
 import type { AdminUser } from '../../shared/types';
 
 export const ADMIN_COOKIE = 'ctp_admin';
@@ -138,6 +138,9 @@ export async function bootstrapAdmin(ctx: AppContext): Promise<void> {
   if (countAdmins(ctx) > 0) return;
   const { adminBootstrap, env } = ctx.config;
   if (adminBootstrap) {
+    if (adminBootstrap.password.length < LIMITS.passwordMinChars) {
+      throw new Error(`ADMIN_PASSWORD must be at least ${LIMITS.passwordMinChars} characters long`);
+    }
     await createAdmin(ctx, { ...adminBootstrap, role: 'owner' });
     ctx.logger.info('Created the first admin account from ADMIN_EMAIL', { email: adminBootstrap.email });
   } else if (env === 'development') {
