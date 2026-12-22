@@ -137,6 +137,14 @@ The template (`GET /api/admin/question-template.xlsx`) has an Instructions sheet
 
 A CSV file is accepted for MCQ-only uploads (same columns as the MCQ sheet).
 
+Optional columns that are understood on every question sheet although the blank template does not show
+them: **Title** (a short name), **Order** (position in the test, so that a paper mixing question types
+keeps its order; questions without a number come last) and **Explanation**; on the MCQ sheet also
+**Multi Select** (Yes lets candidates tick several options although only one is correct). The export
+writes them when a question needs them. In **Expected Output**, an empty cell means "not filled in"; a
+program that must print nothing is written as `[no output]`. The template's sample rows — a question
+that starts with `[EXAMPLE]`, or a coding Ref that starts with `EXAMPLE` — are skipped.
+
 Flow: upload → **preview** (parsed questions + row-level errors and warnings; nothing is saved) →
 **import** (the admin confirms; valid questions are appended to the test, or replace all existing
 questions when the test has no attempts and the admin chooses "replace"). Rows with errors are skipped
@@ -300,9 +308,12 @@ Sheets: **Summary** (one row per candidate: rank, identity, status, score, max, 
 per-type scores, time taken, started, submitted, submit reason, violation counts by type, total away
 time, integrity rating, IP, browser), **Question Scores** (candidates × questions), **Violations** (one
 row per recorded event), **Responses** (one row per candidate × question with the full response),
-**Questions** (answer key, max marks, attempt and correctness statistics). Timestamps are written as real
-Excel date-times in the requested time zone (default `DEFAULT_TIMEZONE`, `Asia/Kolkata`). Header rows are
-styled and frozen, filters are on, widths are set, long text wraps.
+**Questions** (answer key, max marks, attempt and correctness statistics), and **About** (the test, when
+and in which time zone the report was made, and how to read each sheet). Summary also counts the recorded
+warnings that are not violations. Timestamps are written as real Excel date-times in the requested time
+zone (default `DEFAULT_TIMEZONE`, `Asia/Kolkata`). Header rows are styled and frozen, filters are on,
+widths are set, long text wraps. A cell holds at most 32,767 characters: longer answers are cut with a
+note that the full text is in the console.
 
 ## 10. Server module map and ownership
 
@@ -319,7 +330,9 @@ server/modules/tests/      tests CRUD + lifecycle, questions CRUD/reorder/bulk c
 server/modules/importer/   Excel/CSV parsing + validation, question template, question export,
                            candidate list parsing + template, candidate links export
 server/modules/exam/       public test info, registration, candidate home, start/resume, exam payload,
-                           sync (answers + time + proctor events), submit, finalisation, deadline sweeper
+                           sync (answers + time + proctor events), submit
+server/modules/lifecycle/  ending an attempt (finalisation, idempotent), server-recorded proctor events,
+                           the deadline sweeper
 server/modules/grading/    MCQ scoring, coding grader + job queue, attempt score aggregation, re-grade,
                            admin "run code" endpoint
 server/modules/results/    results table, attempt report, manual grading, attempt admin actions
