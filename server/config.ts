@@ -50,13 +50,15 @@ function isValidTimeZone(tz: string): boolean {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const mode = env.NODE_ENV === 'production' ? 'production' : env.NODE_ENV === 'test' ? 'test' : 'development';
+  const mode =
+    env.NODE_ENV === 'production' ? 'production' : env.NODE_ENV === 'test' ? 'test' : 'development';
   const root = findProjectRoot();
   const dataDir = resolve(env.DATA_DIR ?? join(root, 'data'));
   const cores = availableParallelism();
   const concurrency = Number(env.GRADER_CONCURRENCY);
   const baseUrl = env.BASE_URL?.trim().replace(/\/+$/, '') || null;
-  if (baseUrl && !/^https?:\/\//.test(baseUrl)) throw new Error('BASE_URL must start with http:// or https://');
+  if (baseUrl && !/^https?:\/\//.test(baseUrl))
+    throw new Error('BASE_URL must start with http:// or https://');
   const tz = env.DEFAULT_TIMEZONE?.trim() || 'Asia/Kolkata';
   if (!isValidTimeZone(tz)) throw new Error(`DEFAULT_TIMEZONE is not a valid IANA time zone: ${tz}`);
 
@@ -79,7 +81,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     cookieSecure: env.COOKIE_SECURE === 'true' ? true : env.COOKIE_SECURE === 'false' ? false : 'auto',
     graderConcurrency:
-      Number.isInteger(concurrency) && concurrency >= 1 ? Math.min(concurrency, 16) : Math.max(1, Math.min(4, cores - 1)),
+      Number.isInteger(concurrency) && concurrency >= 1
+        ? Math.min(concurrency, 16)
+        : Math.max(1, Math.min(4, cores - 1)),
     defaultTimezone: tz,
     pythonWasmPath: env.PYTHON_WASM_PATH ?? join(root, 'runtime', 'python', 'python.wasm'),
     webDistDir: join(root, 'dist', 'web'),

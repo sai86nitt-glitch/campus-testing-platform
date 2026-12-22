@@ -23,7 +23,9 @@ export function buildQuestionConfig(input: ParsedQuestionInput): McqConfig | Sub
         used.add(id);
         return { id, text: option.text };
       });
-      const correctOptionIds = [...new Set(input.correctOptionIndexes)].sort((a, b) => a - b).map((i) => options[i]!.id);
+      const correctOptionIds = [...new Set(input.correctOptionIndexes)]
+        .sort((a, b) => a - b)
+        .map((i) => options[i]!.id);
       return { options, correctOptionIds, multiSelect: input.multiSelect ?? correctOptionIds.length > 1 };
     }
     case 'subjective':
@@ -47,11 +49,19 @@ export function replaceTestCases(
   const insert = db.prepare(
     'INSERT INTO test_cases (question_id, position, input, expected_output, is_sample, weight) VALUES (?, ?, ?, ?, ?, ?)',
   );
-  cases.forEach((c, index) => insert.run(questionId, index, c.input, c.expectedOutput, c.isSample ? 1 : 0, c.weight ?? 1));
+  cases.forEach((c, index) =>
+    insert.run(questionId, index, c.input, c.expectedOutput, c.isSample ? 1 : 0, c.weight ?? 1),
+  );
 }
 
 /** Inserts a question (and its test cases) at `position`; returns the new id. Call inside a transaction. */
-export function insertQuestion(db: Db, testId: number, position: number, input: ParsedQuestionInput, now: number): number {
+export function insertQuestion(
+  db: Db,
+  testId: number,
+  position: number,
+  input: ParsedQuestionInput,
+  now: number,
+): number {
   const info = db
     .prepare(
       `INSERT INTO questions (test_id, position, type, section, title, body, marks, negative_marks, difficulty,
@@ -80,7 +90,9 @@ export function insertQuestion(db: Db, testId: number, position: number, input: 
 
 /** Next free position (= number of questions) in a test. */
 export function nextQuestionPosition(db: Db, testId: number): number {
-  const row = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM questions WHERE test_id = ?').get(testId) as {
+  const row = db
+    .prepare('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM questions WHERE test_id = ?')
+    .get(testId) as {
     next: number;
   };
   return row.next;

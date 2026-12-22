@@ -50,12 +50,20 @@ if (!ADMIN_ROLES.includes(role)) fail(`--role must be one of: ${ADMIN_ROLES.join
 let password = values.password;
 const generated = !password;
 if (!password) password = randomBytes(15).toString('base64url');
-if (password.length < LIMITS.passwordMinChars) fail(`The password must be at least ${LIMITS.passwordMinChars} characters long.`);
-if (password.length > LIMITS.passwordMaxChars) fail(`The password must be at most ${LIMITS.passwordMaxChars} characters long.`);
+if (password.length < LIMITS.passwordMinChars)
+  fail(`The password must be at least ${LIMITS.passwordMinChars} characters long.`);
+if (password.length > LIMITS.passwordMaxChars)
+  fail(`The password must be at most ${LIMITS.passwordMaxChars} characters long.`);
 
 const config = loadConfig();
 const db = openDatabase(config.dbPath);
-const ctx = { config, db, now: () => Date.now(), logger: silentLogger, kickGrader: () => {} } as unknown as AppContext;
+const ctx = {
+  config,
+  db,
+  now: () => Date.now(),
+  logger: silentLogger,
+  kickGrader: () => {},
+} as unknown as AppContext;
 
 const existing = getAdminRowByEmail(ctx, email.data);
 if (existing && !values.reset) {
@@ -68,10 +76,20 @@ if (existing) {
     db.prepare('UPDATE admins SET password_hash = ?, is_active = 1 WHERE id = ?').run(hash, existing.id);
     db.prepare('DELETE FROM admin_sessions WHERE admin_id = ?').run(existing.id);
   })();
-  console.log(`Password reset for ${existing.email} (role: ${existing.role}). All of their sessions were signed out.`);
+  console.log(
+    `Password reset for ${existing.email} (role: ${existing.role}). All of their sessions were signed out.`,
+  );
 } else {
-  const admin = await createAdmin(ctx, { email: email.data, name: values.name?.trim() || 'Administrator', password, role });
+  const admin = await createAdmin(ctx, {
+    email: email.data,
+    name: values.name?.trim() || 'Administrator',
+    password,
+    role,
+  });
   console.log(`Created ${admin.role} account ${admin.email} in ${config.dbPath}`);
 }
-if (generated) console.log(`Password: ${password}\nStore it now — it is not shown again. Change it after signing in (Account → Change password).`);
+if (generated)
+  console.log(
+    `Password: ${password}\nStore it now — it is not shown again. Change it after signing in (Account → Change password).`,
+  );
 db.close();

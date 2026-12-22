@@ -98,5 +98,7 @@ const output = Buffer.concat(parts);
 const outputHash = sha256(output);
 writeFileSync(outputPath, output);
 console.log(`removed ${stripped} bytes of debug sections; wrote ${output.length} bytes to ${outputPath}`);
-console.log(`sha256 ${outputHash}${outputHash === PREPARED_SHA256 ? ' (matches the vendored runtime)' : ' (DIFFERS from the vendored runtime!)'}`);
+console.log(
+  `sha256 ${outputHash}${outputHash === PREPARED_SHA256 ? ' (matches the vendored runtime)' : ' (DIFFERS from the vendored runtime!)'}`,
+);
 if (outputHash !== PREPARED_SHA256) process.exit(1);

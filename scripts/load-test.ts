@@ -42,7 +42,9 @@ async function call<K extends RouteKey>(
   options: { params?: Record<string, string | number>; body?: RouteBody<K>; token?: string } = {},
 ): Promise<RouteResponse<K>> {
   const [method, template] = key.split(' ') as [string, string];
-  const path = template.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(String(options.params?.[name])));
+  const path = template.replace(/:(\w+)/g, (_, name: string) =>
+    encodeURIComponent(String(options.params?.[name])),
+  );
   const started = performance.now();
   let status = 0;
   try {
@@ -73,7 +75,8 @@ async function call<K extends RouteKey>(
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const CLIENT_INFO: ClientInfo = {
-  userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  userAgent:
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   platform: 'Win32',
   language: 'en-IN',
   timeZone: 'Asia/Kolkata',
@@ -87,9 +90,28 @@ const CLIENT_INFO: ClientInfo = {
 };
 
 const QUESTIONS: QuestionInput[] = [
-  { type: 'mcq', body: 'Load test: 2 + 2 = ?', marks: 1, options: [{ text: '3' }, { text: '4' }, { text: '5' }], correctOptionIndexes: [1] },
-  { type: 'mcq', body: 'Load test: pick the even numbers', marks: 2, options: [{ text: '1' }, { text: '2' }, { text: '4' }], correctOptionIndexes: [1, 2] },
-  { type: 'mcq', body: 'Load test: capital of India?', marks: 1, negativeMarks: 0.25, options: [{ text: 'Mumbai' }, { text: 'New Delhi' }], correctOptionIndexes: [1] },
+  {
+    type: 'mcq',
+    body: 'Load test: 2 + 2 = ?',
+    marks: 1,
+    options: [{ text: '3' }, { text: '4' }, { text: '5' }],
+    correctOptionIndexes: [1],
+  },
+  {
+    type: 'mcq',
+    body: 'Load test: pick the even numbers',
+    marks: 2,
+    options: [{ text: '1' }, { text: '2' }, { text: '4' }],
+    correctOptionIndexes: [1, 2],
+  },
+  {
+    type: 'mcq',
+    body: 'Load test: capital of India?',
+    marks: 1,
+    negativeMarks: 0.25,
+    options: [{ text: 'Mumbai' }, { text: 'New Delhi' }],
+    correctOptionIndexes: [1],
+  },
   { type: 'subjective', body: 'Load test: describe yourself in two lines.', marks: 5 },
   {
     type: 'coding',
@@ -110,7 +132,12 @@ const QUESTIONS: QuestionInput[] = [
 async function simulateCandidate(index: number, shareToken: string, submitAt: number): Promise<void> {
   const { inviteToken } = await call('POST /api/public/tests/:shareToken/register', {
     params: { shareToken },
-    body: { name: `Load Candidate ${index}`, email: `load-${index}-${randomUUID().slice(0, 8)}@example.com`, rollNumber: `L${index}`, college: 'Load Test College' },
+    body: {
+      name: `Load Candidate ${index}`,
+      email: `load-${index}-${randomUUID().slice(0, 8)}@example.com`,
+      rollNumber: `L${index}`,
+      college: 'Load Test College',
+    },
   });
   await call('GET /api/candidate/:inviteToken', { params: { inviteToken } });
   const { attemptToken, exam } = await call('POST /api/candidate/:inviteToken/start', {
@@ -127,9 +154,17 @@ async function simulateCandidate(index: number, shareToken: string, submitAt: nu
     spent[question.id] = (spent[question.id] ?? 0) + HEARTBEAT_MS;
     const response =
       question.type === 'mcq'
-        ? { type: 'mcq' as const, selectedOptionIds: question.multiSelect ? question.options.slice(1).map((o) => o.id) : [question.options[(index + tick) % question.options.length]!.id] }
+        ? {
+            type: 'mcq' as const,
+            selectedOptionIds: question.multiSelect
+              ? question.options.slice(1).map((o) => o.id)
+              : [question.options[(index + tick) % question.options.length]!.id],
+          }
         : question.type === 'subjective'
-          ? { type: 'subjective' as const, text: `Answer from candidate ${index}, revision ${tick}. `.repeat(8) }
+          ? {
+              type: 'subjective' as const,
+              text: `Answer from candidate ${index}, revision ${tick}. `.repeat(8),
+            }
           : {
               type: 'coding' as const,
               // One in four candidates submits a wrong program, one in twenty an endless loop.
@@ -147,7 +182,15 @@ async function simulateCandidate(index: number, shareToken: string, submitAt: nu
       timeSpentMs: { ...spent },
       events:
         !final && tick % 7 === 3 && index % 5 === 0
-          ? [{ id: randomUUID(), type: 'tab_switch', clientTime: Date.now() - 4000, durationMs: 4000, questionId: question.id }]
+          ? [
+              {
+                id: randomUUID(),
+                type: 'tab_switch',
+                clientTime: Date.now() - 4000,
+                durationMs: 4000,
+                questionId: question.id,
+              },
+            ]
           : [],
     };
   };
@@ -169,12 +212,20 @@ function percentile(sorted: number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))] ?? 0;
 }
 
-console.log(`Load test: ${CANDIDATES} candidates, ${args.minutes} min, heartbeat ${args.heartbeat}s → ${BASE}`);
+console.log(
+  `Load test: ${CANDIDATES} candidates, ${args.minutes} min, heartbeat ${args.heartbeat}s → ${BASE}`,
+);
 await call('POST /api/admin/auth/login', { body: { email: args.email!, password: args.password! } });
 const { test } = await call('POST /api/admin/tests', {
-  body: { title: `Load test ${new Date().toISOString()}`, durationMinutes: Math.max(5, Math.ceil(Number(args.minutes)) + 5) },
+  body: {
+    title: `Load test ${new Date().toISOString()}`,
+    durationMinutes: Math.max(5, Math.ceil(Number(args.minutes)) + 5),
+  },
 });
-await call('POST /api/admin/tests/:id/questions/bulk', { params: { id: test.id }, body: { questions: QUESTIONS } });
+await call('POST /api/admin/tests/:id/questions/bulk', {
+  params: { id: test.id },
+  body: { questions: QUESTIONS },
+});
 await call('POST /api/admin/tests/:id/status', { params: { id: test.id }, body: { status: 'published' } });
 
 const startedAt = Date.now();
@@ -208,7 +259,14 @@ for (;;) {
   await sleep(2000);
 }
 
-console.log('\nRoute'.padEnd(52), 'count'.padStart(7), 'p50 ms'.padStart(9), 'p95 ms'.padStart(9), 'p99 ms'.padStart(9), 'max ms'.padStart(9));
+console.log(
+  '\nRoute'.padEnd(52),
+  'count'.padStart(7),
+  'p50 ms'.padStart(9),
+  'p95 ms'.padStart(9),
+  'p99 ms'.padStart(9),
+  'max ms'.padStart(9),
+);
 for (const [key, list] of latencies) {
   const sorted = [...list].sort((a, b) => a - b);
   console.log(

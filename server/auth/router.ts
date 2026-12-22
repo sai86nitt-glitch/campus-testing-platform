@@ -14,11 +14,16 @@ export function createAuthRouter(ctx: AppContext): Router {
   const router = Router();
   const admin = requireAdmin(ctx);
 
-  const loginIpLimit = rateLimit({ windowMs: 15 * 60_000, max: 50, message: 'Too many sign-in attempts. Try again later.' });
+  const loginIpLimit = rateLimit({
+    windowMs: 15 * 60_000,
+    max: 50,
+    message: 'Too many sign-in attempts. Try again later.',
+  });
   const loginEmailLimit = rateLimit({
     windowMs: 15 * 60_000,
     max: 10,
-    key: (req) => (typeof req.body?.email === 'string' ? `email:${req.body.email.trim().toLowerCase()}` : null),
+    key: (req) =>
+      typeof req.body?.email === 'string' ? `email:${req.body.email.trim().toLowerCase()}` : null,
     message: 'Too many sign-in attempts for this account. Try again in 15 minutes.',
   });
 
@@ -51,7 +56,13 @@ export function createAuthRouter(ctx: AppContext): Router {
 
   router.post('/auth/change-password', admin, async (req, res) => {
     const body = parse(changePasswordSchema, req.body);
-    await changePassword(ctx, currentAdmin(req).id, req.adminSessionId!, body.currentPassword, body.newPassword);
+    await changePassword(
+      ctx,
+      currentAdmin(req).id,
+      req.adminSessionId!,
+      body.currentPassword,
+      body.newPassword,
+    );
     audit(ctx.db, ctx.now(), currentAdmin(req).id, 'admin.change_password', 'admin', currentAdmin(req).id);
     const response: RouteResponse<'POST /api/admin/auth/change-password'> = { ok: true };
     res.json(response);
@@ -65,7 +76,9 @@ export function createAuthRouter(ctx: AppContext): Router {
   router.post('/admins', admin, requireOwner, async (req, res) => {
     const body = parse(createAdminSchema, req.body);
     const created = await createAdmin(ctx, body);
-    audit(ctx.db, ctx.now(), currentAdmin(req).id, 'admin.create', 'admin', created.id, { email: created.email });
+    audit(ctx.db, ctx.now(), currentAdmin(req).id, 'admin.create', 'admin', created.id, {
+      email: created.email,
+    });
     const response: RouteResponse<'POST /api/admin/admins'> = { admin: created };
     res.status(201).json(response);
   });

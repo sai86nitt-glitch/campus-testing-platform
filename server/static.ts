@@ -47,19 +47,28 @@ export function mountStatic(app: Express, ctx: AppContext): void {
     if (!path.startsWith('/assets/') || !files.has(path)) return next();
     const ext = path.slice(path.lastIndexOf('.'));
     const accept = String(req.headers['accept-encoding'] ?? '');
-    const encoding = /\bbr\b/.test(accept) && files.has(path + '.br') ? 'br' : /\bgzip\b/.test(accept) && files.has(path + '.gz') ? 'gzip' : null;
+    const encoding =
+      /\bbr\b/.test(accept) && files.has(path + '.br')
+        ? 'br'
+        : /\bgzip\b/.test(accept) && files.has(path + '.gz')
+          ? 'gzip'
+          : null;
     res.setHeader('Content-Type', TYPES[ext] ?? 'application/octet-stream');
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('Vary', 'Accept-Encoding');
     if (encoding) res.setHeader('Content-Encoding', encoding);
-    res.sendFile(join(root, path + (encoding === 'br' ? '.br' : encoding === 'gzip' ? '.gz' : '')), {
-      headers: {},
-      cacheControl: false,
-      lastModified: false,
-      acceptRanges: false,
-    }, (err) => {
-      if (err) next(err);
-    });
+    res.sendFile(
+      join(root, path + (encoding === 'br' ? '.br' : encoding === 'gzip' ? '.gz' : '')),
+      {
+        headers: {},
+        cacheControl: false,
+        lastModified: false,
+        acceptRanges: false,
+      },
+      (err) => {
+        if (err) next(err);
+      },
+    );
   });
 
   app.use(express.static(root, { index: false, maxAge: '1h', fallthrough: true }));

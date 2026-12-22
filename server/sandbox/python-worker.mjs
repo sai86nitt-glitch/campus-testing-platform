@@ -6,7 +6,9 @@ import { runPythonSync, createChunkBatcher } from '../../shared/python/runner-co
 const { module, memoryMaxPages } = workerData;
 
 parentPort.on('message', (job) => {
-  const batcher = createChunkBatcher((batch) => parentPort.postMessage({ id: job.id, type: 'chunks', batch }));
+  const batcher = createChunkBatcher((batch) =>
+    parentPort.postMessage({ id: job.id, type: 'chunks', batch }),
+  );
   let raw;
   try {
     raw = runPythonSync(module, {
@@ -17,7 +19,11 @@ parentPort.on('message', (job) => {
       onChunk: batcher.push,
     });
   } catch (e) {
-    parentPort.postMessage({ id: job.id, type: 'error', message: e instanceof Error ? e.message : String(e) });
+    parentPort.postMessage({
+      id: job.id,
+      type: 'error',
+      message: e instanceof Error ? e.message : String(e),
+    });
     return;
   }
   batcher.flush();

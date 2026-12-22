@@ -8,10 +8,10 @@ services:
     env_file: .env
     environment:
       NODE_ENV: production
-      PORT: "3000"
+      PORT: '3000'
       DATA_DIR: /data
     ports:
-      - "3000:3000"
+      - '3000:3000'
     volumes:
       - ctp-data:/data
 

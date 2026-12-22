@@ -19,6 +19,8 @@ import type { ApiErrorBody } from '../shared/types';
 
 export const APP_VERSION = '0.1.0';
 
+const BULK_IMPORT_ROUTE = /^\/admin\/tests\/[^/]+\/(questions|candidates)\/bulk\/?$/;
+
 /**
  * Builds the Express app. This is the only place routers are mounted:
  *   /api/public/*, /api/candidate/*, /api/attempt/*   → exam router (paths relative to /api)
@@ -69,10 +71,16 @@ export function createApp(ctx: AppContext): Express {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
-  api.use(express.json({ limit: LIMITS.jsonBodyMaxBytes }));
+  // Bulk imports carry a whole question paper as JSON: they get a larger limit, but only after the admin
+  // session check further down, so an anonymous client can never make the server buffer a large body.
+  const smallJson = express.json({ limit: LIMITS.jsonBodyMaxBytes });
+  api.use((req, res, next) => (BULK_IMPORT_ROUTE.test(req.path) ? next() : smallJson(req, res, next)));
 
   api.get('/public/app', (_req, res) => {
-    const response: RouteResponse<'GET /api/public/app'> = { appName: ctx.config.appName, version: APP_VERSION };
+    const response: RouteResponse<'GET /api/public/app'> = {
+      appName: ctx.config.appName,
+      version: APP_VERSION,
+    };
     res.json(response);
   });
   api.get('/health', (_req, res) => {
@@ -85,13 +93,15 @@ export function createApp(ctx: AppContext): Express {
   admin.use(requireSameOrigin(ctx));
   admin.use(createAuthRouter(ctx));
   admin.use(requireAdmin(ctx));
+  admin.use(express.json({ limit: LIMITS.adminBulkJsonBodyMaxBytes }));
   admin.use(createTestsRouter(ctx));
   admin.use(createImporterRouter(ctx));
   admin.use(createGradingRouter(ctx));
   admin.use(createResultsRouter(ctx));
   api.use('/admin', admin);
 
-  const apiNotFound: RequestHandler = (_req, _res, next) => next(new HttpError('not_found', 'Route not found'));
+  const apiNotFound: RequestHandler = (_req, _res, next) =>
+    next(new HttpError('not_found', 'Route not found'));
   api.use(apiNotFound);
   app.use('/api', api);
 
@@ -104,10 +114,22 @@ export function createApp(ctx: AppContext): Express {
 function errorHandler(ctx: AppContext): ErrorRequestHandler {
   return (err, req, res, _next) => {
     let status = 500;
-    let body: ApiErrorBody = { error: { code: 'internal_error', message: 'Something went wrong on the server' } };
+    let body: ApiErrorBody = {
+      error: { code: 'internal_error', message: 'Something went wrong on the server' },
+    };
     if (err instanceof HttpError) {
       status = err.status;
-      body = { error: { code: err.code, message: err.message, ...(err.details !== undefined ? { details: err.details } : {}) } };
+      body = {
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.details !== undefined ? { details: err.details } : {}),
+        },
+      };
+    } else if (err instanceof URIError) {
+      // Express could not decode a path parameter (e.g. "%E0%A4%A"): a malformed address, not a server fault.
+      status = 400;
+      body = { error: { code: 'bad_request', message: 'The address is not valid' } };
     } else if (err?.type === 'entity.too.large' || err?.code === 'LIMIT_FILE_SIZE') {
       status = 413;
       body = { error: { code: 'payload_too_large', message: 'The request or file is too large' } };

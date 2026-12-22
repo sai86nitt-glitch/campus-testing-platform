@@ -194,17 +194,18 @@ export const AWAY_TYPES: ProctorEventType[] = ['tab_switch', 'focus_lost', 'full
  * The proctoring rule a client event belongs to. When the rule is switched off for a test, the client does
  * not watch for the event and the server drops it if it arrives anyway. Types not listed are always on.
  */
-export const EVENT_RULE: Partial<Record<ProctorEventType, keyof Omit<ProctoringSettings, 'maxViolations'>>> = {
-  tab_switch: 'detectTabSwitch',
-  focus_lost: 'detectTabSwitch',
-  fullscreen_exit: 'requireFullscreen',
-  multiple_monitors: 'blockMultipleMonitors',
-  paste_blocked: 'blockCopyPaste',
-  copy_blocked: 'blockCopyPaste',
-  cut_blocked: 'blockCopyPaste',
-  drop_blocked: 'blockCopyPaste',
-  context_menu_blocked: 'blockCopyPaste',
-};
+export const EVENT_RULE: Partial<Record<ProctorEventType, keyof Omit<ProctoringSettings, 'maxViolations'>>> =
+  {
+    tab_switch: 'detectTabSwitch',
+    focus_lost: 'detectTabSwitch',
+    fullscreen_exit: 'requireFullscreen',
+    multiple_monitors: 'blockMultipleMonitors',
+    paste_blocked: 'blockCopyPaste',
+    copy_blocked: 'blockCopyPaste',
+    cut_blocked: 'blockCopyPaste',
+    drop_blocked: 'blockCopyPaste',
+    context_menu_blocked: 'blockCopyPaste',
+  };
 
 export function isEventEnabled(type: ProctorEventType, proctoring: ProctoringSettings): boolean {
   const rule = EVENT_RULE[type];

@@ -90,6 +90,8 @@ export const LIMITS = {
   maxEventsPerAttempt: 2_000,
   eventMetaMaxBytes: 2_000,
   jsonBodyMaxBytes: 2 * 1024 * 1024,
+  /** Bulk imports by a signed-in admin (the preview of a 10 MiB workbook is posted back as JSON). */
+  adminBulkJsonBodyMaxBytes: 16 * 1024 * 1024,
 } as const;
 
 /** Python execution limits (same engine in the browser and on the server). */

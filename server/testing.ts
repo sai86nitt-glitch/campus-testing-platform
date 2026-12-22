@@ -13,7 +13,14 @@ import { createApp } from './app';
 import { loadConfig, type Config } from './config';
 import type { AppContext } from './context';
 import { openDatabase } from './db';
-import { getAttemptRow, getCandidateRow, getQuestion, getTestRow, listQuestions, toAdminUser } from './db/queries';
+import {
+  getAttemptRow,
+  getCandidateRow,
+  getQuestion,
+  getTestRow,
+  listQuestions,
+  toAdminUser,
+} from './db/queries';
 import { insertQuestion, nextQuestionPosition } from './db/questions';
 import type { AdminRow, AttemptRow, CandidateRow, TestRow } from './db/rows';
 import { hashPassword, randomToken, sha256 } from './lib/crypto';
@@ -36,7 +43,11 @@ import type {
   TestSettings,
 } from '../shared/types';
 
-export const TEST_ADMIN = { email: 'admin@test.local', password: 'correct-horse-battery', name: 'Test Admin' };
+export const TEST_ADMIN = {
+  email: 'admin@test.local',
+  password: 'correct-horse-battery',
+  name: 'Test Admin',
+};
 /** 2026-01-15T10:00:00Z */
 export const TEST_EPOCH = 1768471200000;
 
@@ -65,14 +76,24 @@ export function createClock(start = TEST_EPOCH): TestClock {
  */
 export class FakePython implements PythonRunner {
   readonly calls: PythonRunRequest[] = [];
-  constructor(private handler?: (request: PythonRunRequest) => Partial<RunResult> | Promise<Partial<RunResult>>) {}
+  constructor(
+    private handler?: (request: PythonRunRequest) => Partial<RunResult> | Promise<Partial<RunResult>>,
+  ) {}
   setHandler(handler: (request: PythonRunRequest) => Partial<RunResult> | Promise<Partial<RunResult>>): void {
     this.handler = handler;
   }
   async run(request: PythonRunRequest): Promise<RunResult> {
     this.calls.push(request);
     const partial = this.handler ? await this.handler(request) : { stdout: request.stdin ?? '' };
-    return { status: 'ok', exitCode: 0, stdout: '', stderr: '', timeMs: 1, outputTruncated: false, ...partial };
+    return {
+      status: 'ok',
+      exitCode: 0,
+      stdout: '',
+      stderr: '',
+      timeMs: 1,
+      outputTruncated: false,
+      ...partial,
+    };
   }
 }
 
@@ -113,12 +134,25 @@ export function createTestContext(options: TestContextOptions = {}): { ctx: AppC
 let adminHash: Promise<string> | null = null;
 
 /** Inserts the standard test admin (owner) without going through the API. */
-export async function insertTestAdmin(ctx: AppContext, overrides: Partial<{ email: string; role: 'owner' | 'admin'; name: string }> = {}): Promise<AdminUser> {
+export async function insertTestAdmin(
+  ctx: AppContext,
+  overrides: Partial<{ email: string; role: 'owner' | 'admin'; name: string }> = {},
+): Promise<AdminUser> {
   adminHash ??= hashPassword(TEST_ADMIN.password);
   const info = ctx.db
-    .prepare('INSERT INTO admins (email, name, password_hash, role, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)')
-    .run(overrides.email ?? TEST_ADMIN.email, overrides.name ?? TEST_ADMIN.name, await adminHash, overrides.role ?? 'owner', ctx.now());
-  return toAdminUser(ctx.db.prepare('SELECT * FROM admins WHERE id = ?').get(info.lastInsertRowid) as AdminRow);
+    .prepare(
+      'INSERT INTO admins (email, name, password_hash, role, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)',
+    )
+    .run(
+      overrides.email ?? TEST_ADMIN.email,
+      overrides.name ?? TEST_ADMIN.name,
+      await adminHash,
+      overrides.role ?? 'owner',
+      ctx.now(),
+    );
+  return toAdminUser(
+    ctx.db.prepare('SELECT * FROM admins WHERE id = ?').get(info.lastInsertRowid) as AdminRow,
+  );
 }
 
 export interface Harness {
@@ -140,7 +174,9 @@ export async function createHarness(options: TestContextOptions = {}): Promise<H
   const app = createApp(ctx);
   const admin = await insertTestAdmin(ctx);
   const agent = request.agent(app);
-  const res = await agent.post('/api/admin/auth/login').send({ email: TEST_ADMIN.email, password: TEST_ADMIN.password });
+  const res = await agent
+    .post('/api/admin/auth/login')
+    .send({ email: TEST_ADMIN.email, password: TEST_ADMIN.password });
   if (res.status !== 200) throw new Error(`test login failed: ${res.status} ${JSON.stringify(res.body)}`);
   let grader: GraderHandle | null = null;
   return {
@@ -293,7 +329,8 @@ export function seedCandidate(
 
 /** A realistic ClientInfo for start requests (desktop Chrome, single monitor). */
 export const TEST_CLIENT_INFO = {
-  userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  userAgent:
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   platform: 'Win32',
   language: 'en-IN',
   timeZone: 'Asia/Kolkata',
@@ -380,7 +417,9 @@ export function seedAnswer(
       extra.timeSpentMs ?? 0,
       ctx.now(),
     );
-  const row = ctx.db.prepare('SELECT id FROM answers WHERE attempt_id = ? AND question_id = ?').get(attemptId, questionId) as {
+  const row = ctx.db
+    .prepare('SELECT id FROM answers WHERE attempt_id = ? AND question_id = ?')
+    .get(attemptId, questionId) as {
     id: number;
   };
   return row.id;
@@ -394,7 +433,12 @@ export function seedEvent(
   ctx: AppContext,
   attemptId: number,
   type: ProctorEventType,
-  options: { occurredAt?: number; durationMs?: number | null; questionId?: number | null; meta?: Record<string, unknown> } = {},
+  options: {
+    occurredAt?: number;
+    durationMs?: number | null;
+    questionId?: number | null;
+    meta?: Record<string, unknown>;
+  } = {},
 ): number {
   const severity = eventDef(type).severity;
   const info = ctx.db

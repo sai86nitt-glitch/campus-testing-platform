@@ -72,7 +72,10 @@ export class PythonPool implements PythonRunner {
   init(): Promise<void> {
     this.initPromise ??= (async () => {
       const file = await readFile(this.options.wasmPath);
-      const bytes = withMemoryLimit(new Uint8Array(file.buffer, file.byteOffset, file.byteLength), this.memoryMaxPages);
+      const bytes = withMemoryLimit(
+        new Uint8Array(file.buffer, file.byteOffset, file.byteLength),
+        this.memoryMaxPages,
+      );
       this.module = await WebAssembly.compile(bytes);
     })();
     return this.initPromise;
@@ -174,7 +177,8 @@ export class PythonPool implements PythonRunner {
         finish(toRunResult(raw), !heavy);
       };
       const onError = (error: Error) => finish(internalError(error.message, text(out.stdout)), false);
-      const onExit = (code: number) => finish(internalError(`Python worker exited unexpectedly (${code})`), false);
+      const onExit = (code: number) =>
+        finish(internalError(`Python worker exited unexpectedly (${code})`), false);
 
       const timer = setTimeout(() => {
         finish(
@@ -204,5 +208,12 @@ export class PythonPool implements PythonRunner {
 }
 
 function internalError(message: string, stdout = ''): RunResult {
-  return { status: 'internal_error', exitCode: null, stdout, stderr: message, timeMs: 0, outputTruncated: false };
+  return {
+    status: 'internal_error',
+    exitCode: null,
+    stdout,
+    stderr: message,
+    timeMs: 0,
+    outputTruncated: false,
+  };
 }

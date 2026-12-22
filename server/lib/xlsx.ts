@@ -34,6 +34,15 @@ export function truncateForCell(text: string, limit: number = EXCEL_CELL_CHAR_LI
   return clean.slice(0, cut) + marker;
 }
 
+/**
+ * Text ready to be assigned to a cell: sanitised, cut to the cell limit, and with literal "_xHHHH_" sequences
+ * escaped. Excel (and ExcelJS when reading) decodes "_x0041_" in a shared string to "A", so text that merely
+ * looks like such an escape must be protected with "_x005F_".
+ */
+export function xlsxCellText(text: string, limit: number = EXCEL_CELL_CHAR_LIMIT): string {
+  return truncateForCell(text, limit).replace(/_(?=x[0-9A-Fa-f]{4}_)/g, '_x005F_');
+}
+
 /** True when `timeZone` is an IANA zone this server's ICU data knows (the value comes from a browser). */
 export function isValidTimeZone(timeZone: string): boolean {
   if (typeof timeZone !== 'string' || timeZone.length === 0 || timeZone.length > 64) return false;

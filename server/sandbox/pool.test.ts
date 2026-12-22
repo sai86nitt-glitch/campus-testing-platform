@@ -42,7 +42,10 @@ describe('PythonPool', () => {
   });
 
   it('enforces the memory cap', async () => {
-    const r = await pool.run({ code: 'a = []\nwhile True:\n    a.append("x" * 1000000)\n', timeLimitMs: 30_000 });
+    const r = await pool.run({
+      code: 'a = []\nwhile True:\n    a.append("x" * 1000000)\n',
+      timeLimitMs: 30_000,
+    });
     expect(r.status).toBe('memory_limit');
     expect(r.stderr).toContain('MemoryError');
   });
@@ -76,26 +79,45 @@ describe('PythonPool', () => {
     const r = await pool.run({ code });
     expect(r.status).toBe('ok');
     expect(r.stdout).toBe(
-      ["['main.py']", '/sandbox True', 'blocked FileNotFoundError', 'blocked FileNotFoundError', 'blocked FileNotFoundError', 'blocked FileNotFoundError', 'no network OSError', 'no processes OSError', ''].join('\n'),
+      [
+        "['main.py']",
+        '/sandbox True',
+        'blocked FileNotFoundError',
+        'blocked FileNotFoundError',
+        'blocked FileNotFoundError',
+        'blocked FileNotFoundError',
+        'no network OSError',
+        'no processes OSError',
+        '',
+      ].join('\n'),
     );
   });
 
   it('does not leak state between runs', async () => {
-    const first = await pool.run({ code: 'import builtins\nbuiltins.leak = 1\nopen("/sandbox/x.txt", "w").write("x")\nprint("set")' });
+    const first = await pool.run({
+      code: 'import builtins\nbuiltins.leak = 1\nopen("/sandbox/x.txt", "w").write("x")\nprint("set")',
+    });
     expect(first.status).toBe('ok');
     const results = await Promise.all(
-      [1, 2, 3, 4].map(() => pool.run({ code: 'import builtins, os\nprint(hasattr(builtins, "leak"), os.listdir("/sandbox"))' })),
+      [1, 2, 3, 4].map(() =>
+        pool.run({ code: 'import builtins, os\nprint(hasattr(builtins, "leak"), os.listdir("/sandbox"))' }),
+      ),
     );
     for (const r of results) expect(r.stdout).toBe("False ['main.py']\n");
   });
 
   it('handles unicode and CRLF input', async () => {
-    const r = await pool.run({ code: 'import sys\nfor line in sys.stdin:\n    print(repr(line))\nprint("नमस्ते 🙂")', stdin: 'a\r\nb\r\n' });
+    const r = await pool.run({
+      code: 'import sys\nfor line in sys.stdin:\n    print(repr(line))\nprint("नमस्ते 🙂")',
+      stdin: 'a\r\nb\r\n',
+    });
     expect(r.stdout).toBe("'a\\n'\n'b\\n'\nनमस्ते 🙂\n");
   });
 
   it('queues more jobs than workers', async () => {
-    const results = await Promise.all(Array.from({ length: 12 }, (_, i) => pool.run({ code: `print(${i} * 2)` })));
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => pool.run({ code: `print(${i} * 2)` })),
+    );
     expect(results.map((r) => r.stdout.trim())).toEqual(Array.from({ length: 12 }, (_, i) => String(i * 2)));
   });
 });

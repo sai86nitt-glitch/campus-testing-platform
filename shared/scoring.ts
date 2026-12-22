@@ -10,7 +10,10 @@ export function round2(n: number): number {
  * CRLF/CR → LF, trailing whitespace removed from every line, trailing blank lines removed.
  */
 export function normalizeOutput(s: string): string {
-  const lines = s.replace(/\r\n?/g, '\n').split('\n').map((line) => line.replace(/[ \t\f\v\u00a0]+$/g, ''));
+  const lines = s
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t\f\v\u00a0]+$/g, ''));
   while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
   return lines.join('\n');
 }

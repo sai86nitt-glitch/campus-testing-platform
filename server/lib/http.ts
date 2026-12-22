@@ -21,7 +21,13 @@ export function readCookie(req: Request, name: string): string | null {
 
 export function cookieOptions(ctx: AppContext, req: Request, maxAgeMs?: number): CookieOptions {
   const secure = ctx.config.cookieSecure === 'auto' ? req.secure : ctx.config.cookieSecure;
-  return { httpOnly: true, sameSite: 'lax', secure, path: '/', ...(maxAgeMs != null ? { maxAge: maxAgeMs } : {}) };
+  return {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure,
+    path: '/',
+    ...(maxAgeMs != null ? { maxAge: maxAgeMs } : {}),
+  };
 }
 
 export function clientIp(req: Request): string | null {
@@ -57,10 +63,18 @@ export function requireSameOrigin(ctx: AppContext): RequestHandler {
 }
 
 /** Sends a binary download with a safe filename. */
-export function sendDownload(res: Response, fileName: string, contentType: string, data: Buffer | Uint8Array): void {
+export function sendDownload(
+  res: Response,
+  fileName: string,
+  contentType: string,
+  data: Buffer | Uint8Array,
+): void {
   const ascii = fileName.replace(/[^\x20-\x7e]+/g, '_').replace(/["\\]/g, '_');
   res.setHeader('Content-Type', contentType);
-  res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+  );
   res.setHeader('Cache-Control', 'no-store');
   res.end(data);
 }

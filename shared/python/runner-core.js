@@ -155,7 +155,8 @@ export function toRunResult(raw) {
   } else if (raw.exitCode !== 0) {
     status = 'runtime_error';
     const atCap = raw.memoryMaxBytes > 0 && raw.memoryBytes >= raw.memoryMaxBytes - 2 * WASM_PAGE;
-    if (/(^|\n)MemoryError\b/.test(raw.stderr) || (atCap && /MemoryError/.test(raw.stderr))) status = 'memory_limit';
+    if (/(^|\n)MemoryError\b/.test(raw.stderr) || (atCap && /MemoryError/.test(raw.stderr)))
+      status = 'memory_limit';
   }
   return {
     status,

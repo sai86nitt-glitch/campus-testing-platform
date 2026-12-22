@@ -64,7 +64,9 @@ export function testHasAttempts(db: Db, testId: number): boolean {
 
 export function questionCounts(db: Db, testId: number): QuestionCounts & { totalMarks: number } {
   const rows = db
-    .prepare('SELECT type, COUNT(*) AS n, COALESCE(SUM(marks), 0) AS marks FROM questions WHERE test_id = ? GROUP BY type')
+    .prepare(
+      'SELECT type, COUNT(*) AS n, COALESCE(SUM(marks), 0) AS marks FROM questions WHERE test_id = ? GROUP BY type',
+    )
     .all(testId) as { type: 'mcq' | 'subjective' | 'coding'; n: number; marks: number }[];
   const counts = { mcq: 0, subjective: 0, coding: 0, total: 0, totalMarks: 0 };
   for (const r of rows) {
@@ -105,12 +107,20 @@ export function toQuestion(row: QuestionRow, testCases: TestCaseRow[] = []): Que
   };
   switch (row.type) {
     case 'mcq': {
-      const config = parseJson<McqConfig>(row.config, { options: [], correctOptionIds: [], multiSelect: false });
+      const config = parseJson<McqConfig>(row.config, {
+        options: [],
+        correctOptionIds: [],
+        multiSelect: false,
+      });
       return { ...base, type: 'mcq', config };
     }
     case 'subjective': {
       const config = parseJson<Partial<SubjectiveConfig>>(row.config, {});
-      return { ...base, type: 'subjective', config: { maxWords: config.maxWords ?? null, modelAnswer: config.modelAnswer ?? '' } };
+      return {
+        ...base,
+        type: 'subjective',
+        config: { maxWords: config.maxWords ?? null, modelAnswer: config.modelAnswer ?? '' },
+      };
     }
     case 'coding': {
       const config = parseJson<Partial<CodingConfig>>(row.config, {});
@@ -130,7 +140,9 @@ export function toQuestion(row: QuestionRow, testCases: TestCaseRow[] = []): Que
 
 /** All questions of a test in canonical order, coding questions with their test cases. */
 export function listQuestions(db: Db, testId: number): Question[] {
-  const rows = db.prepare('SELECT * FROM questions WHERE test_id = ? ORDER BY position, id').all(testId) as QuestionRow[];
+  const rows = db
+    .prepare('SELECT * FROM questions WHERE test_id = ? ORDER BY position, id')
+    .all(testId) as QuestionRow[];
   const cases = db
     .prepare(
       `SELECT tc.* FROM test_cases tc JOIN questions q ON q.id = tc.question_id
@@ -178,7 +190,8 @@ export function getCandidateRow(db: Db, id: number): CandidateRow | undefined {
 }
 
 export function getCandidateRowByInviteToken(db: Db, inviteToken: string): CandidateRow | undefined {
-  return db.prepare('SELECT * FROM candidates WHERE invite_token = ?').get(inviteToken) as CandidateRow | undefined;
+  return db.prepare('SELECT * FROM candidates WHERE invite_token = ?').get(inviteToken) as
+    CandidateRow | undefined;
 }
 
 // ───────────────────────────── attempts, answers, events ─────────────────────────────
@@ -188,7 +201,8 @@ export function getAttemptRow(db: Db, id: number): AttemptRow | undefined {
 }
 
 export function getAttemptRowByCandidate(db: Db, candidateId: number): AttemptRow | undefined {
-  return db.prepare('SELECT * FROM attempts WHERE candidate_id = ?').get(candidateId) as AttemptRow | undefined;
+  return db.prepare('SELECT * FROM attempts WHERE candidate_id = ?').get(candidateId) as
+    AttemptRow | undefined;
 }
 
 export function listAnswerRows(db: Db, attemptId: number): AnswerRow[] {

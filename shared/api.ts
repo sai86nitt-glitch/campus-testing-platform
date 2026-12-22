@@ -124,7 +124,11 @@ export interface ApiRoutes {
     body: { orderedIds: number[] };
     response: { questions: Question[] };
   };
-  'PUT /api/admin/questions/:id': { params: { id: number }; body: QuestionInput; response: { question: Question } };
+  'PUT /api/admin/questions/:id': {
+    params: { id: number };
+    body: QuestionInput;
+    response: { question: Question };
+  };
   'DELETE /api/admin/questions/:id': { params: { id: number }; response: Ok };
   /** Runs code in the sandbox against each input (reference-solution checks, expected-output generation). */
   'POST /api/admin/python/run': { body: AdminRunRequest; response: AdminRunResponse };
@@ -157,7 +161,10 @@ export interface ApiRoutes {
     body: { minutes: number };
     response: { attempt: AttemptSummary };
   };
-  'POST /api/admin/attempts/:id/force-submit': { params: { id: number }; response: { attempt: AttemptSummary } };
+  'POST /api/admin/attempts/:id/force-submit': {
+    params: { id: number };
+    response: { attempt: AttemptSummary };
+  };
   /** Puts a submitted attempt back in progress with `minutes` on the clock. Scores are cleared. */
   'POST /api/admin/attempts/:id/reopen': {
     params: { id: number };
@@ -199,7 +206,8 @@ export const DOWNLOAD_ROUTES = {
   questionsExport: (testId: number) => `/api/admin/tests/${testId}/questions/export.xlsx`,
   candidateLinksExport: (testId: number) => `/api/admin/tests/${testId}/candidates/export.xlsx`,
   /** `tz` is an IANA time zone, e.g. Asia/Kolkata. */
-  report: (testId: number, tz: string) => `/api/admin/tests/${testId}/report.xlsx?tz=${encodeURIComponent(tz)}`,
+  report: (testId: number, tz: string) =>
+    `/api/admin/tests/${testId}/report.xlsx?tz=${encodeURIComponent(tz)}`,
 } as const;
 
 /** Stable error codes. `status` is the HTTP status the server uses for each. */

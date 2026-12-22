@@ -31,7 +31,9 @@ export async function createAdmin(
   if (getAdminRowByEmail(ctx, input.email)) throw conflict('An admin with this email already exists');
   const passwordHash = await hashPassword(input.password);
   const info = ctx.db
-    .prepare('INSERT INTO admins (email, name, password_hash, role, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)')
+    .prepare(
+      'INSERT INTO admins (email, name, password_hash, role, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)',
+    )
     .run(input.email, input.name, passwordHash, input.role, ctx.now());
   return toAdminUser(getAdminRow(ctx, Number(info.lastInsertRowid))!);
 }
@@ -56,7 +58,15 @@ export async function login(
       `INSERT INTO admin_sessions (admin_id, token_hash, created_at, expires_at, last_seen_at, ip, user_agent)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(row.id, sha256(token), now, now + ctx.config.sessionTtlMs, now, meta.ip, meta.userAgent?.slice(0, 400) ?? null);
+    .run(
+      row.id,
+      sha256(token),
+      now,
+      now + ctx.config.sessionTtlMs,
+      now,
+      meta.ip,
+      meta.userAgent?.slice(0, 400) ?? null,
+    );
   ctx.db.prepare('UPDATE admins SET last_login_at = ? WHERE id = ?').run(now, row.id);
   ctx.db.prepare('DELETE FROM admin_sessions WHERE expires_at < ?').run(now);
   return { admin: toAdminUser({ ...row, last_login_at: now }), token };
@@ -71,7 +81,8 @@ export function authenticate(ctx: AppContext, token: string): { admin: AdminUser
        FROM admin_sessions s JOIN admins a ON a.id = s.admin_id
        WHERE s.token_hash = ?`,
     )
-    .get(sha256(token)) as (AdminRow & { session_id: number; expires_at: number; last_seen_at: number }) | undefined;
+    .get(sha256(token)) as
+    (AdminRow & { session_id: number; expires_at: number; last_seen_at: number }) | undefined;
   if (!row || row.expires_at <= now || row.is_active !== 1) return null;
   if (now - row.last_seen_at > SESSION_TOUCH_MS) {
     ctx.db
@@ -102,7 +113,9 @@ export async function changePassword(
 }
 
 export function listAdmins(ctx: AppContext): AdminUser[] {
-  return (ctx.db.prepare('SELECT * FROM admins ORDER BY created_at, id').all() as AdminRow[]).map(toAdminUser);
+  return (ctx.db.prepare('SELECT * FROM admins ORDER BY created_at, id').all() as AdminRow[]).map(
+    toAdminUser,
+  );
 }
 
 export async function patchAdmin(
@@ -119,7 +132,9 @@ export async function patchAdmin(
   if (losesOwnership) {
     if (targetId === actorId) throw conflict('You cannot remove your own owner access');
     const owners = (
-      ctx.db.prepare("SELECT COUNT(*) AS n FROM admins WHERE role = 'owner' AND is_active = 1").get() as { n: number }
+      ctx.db.prepare("SELECT COUNT(*) AS n FROM admins WHERE role = 'owner' AND is_active = 1").get() as {
+        n: number;
+      }
     ).n;
     if (owners <= 1) throw conflict('At least one active owner is required');
   }
@@ -144,9 +159,16 @@ export async function bootstrapAdmin(ctx: AppContext): Promise<void> {
     await createAdmin(ctx, { ...adminBootstrap, role: 'owner' });
     ctx.logger.info('Created the first admin account from ADMIN_EMAIL', { email: adminBootstrap.email });
   } else if (env === 'development') {
-    await createAdmin(ctx, { email: 'admin@example.com', name: 'Dev Admin', password: 'admin12345', role: 'owner' });
+    await createAdmin(ctx, {
+      email: 'admin@example.com',
+      name: 'Dev Admin',
+      password: 'admin12345',
+      role: 'owner',
+    });
     ctx.logger.warn('Created development admin admin@example.com / admin12345 — do not use in production');
   } else if (env === 'production') {
-    ctx.logger.warn('No admin account exists. Set ADMIN_EMAIL and ADMIN_PASSWORD, or run: npm run create-admin');
+    ctx.logger.warn(
+      'No admin account exists. Set ADMIN_EMAIL and ADMIN_PASSWORD, or run: npm run create-admin',
+    );
   }
 }

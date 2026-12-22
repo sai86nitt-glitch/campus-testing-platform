@@ -40,7 +40,9 @@ export function rateLimit(options: RateLimitOptions): RequestHandler & { reset()
     if (bucket.count > options.max) {
       const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
       _res.setHeader('Retry-After', String(retryAfter));
-      return next(new HttpError('rate_limited', options.message ?? 'Too many requests. Please try again shortly.'));
+      return next(
+        new HttpError('rate_limited', options.message ?? 'Too many requests. Please try again shortly.'),
+      );
     }
     next();
   };

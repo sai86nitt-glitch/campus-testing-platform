@@ -26,14 +26,22 @@ const db = openDatabase(config.dbPath);
 const pool = new PythonPool({ wasmPath: config.pythonWasmPath, size: config.graderConcurrency });
 const realNow = Date.now();
 let clock = realNow;
-const ctx: AppContext = { config, db, now: () => clock, python: pool, logger: consoleLogger, kickGrader: () => {} };
+const ctx: AppContext = {
+  config,
+  db,
+  now: () => clock,
+  python: pool,
+  logger: consoleLogger,
+  kickGrader: () => {},
+};
 
 await bootstrapAdmin(ctx);
 await pool.init();
 
 const test = seedTest(ctx, {
   title: 'Campus Hiring 2026 — Aptitude & Python (Demo)',
-  description: 'Demo assessment: aptitude and CS fundamentals (MCQ), two short written answers and two Python problems.',
+  description:
+    'Demo assessment: aptitude and CS fundamentals (MCQ), two short written answers and two Python problems.',
   instructions: [
     '### Before you start',
     '- The test has **10 questions** in three sections and lasts **45 minutes**.',
@@ -48,7 +56,14 @@ const test = seedTest(ctx, {
   settings: { candidateFields: { rollNumber: 'required', college: 'required', branch: 'optional' } },
 });
 
-const mcq = (section: string, body: string, options: string[], correct: number[], marks = 2, negativeMarks = 0) =>
+const mcq = (
+  section: string,
+  body: string,
+  options: string[],
+  correct: number[],
+  marks = 2,
+  negativeMarks = 0,
+) =>
   seedQuestion(ctx, test.id, {
     type: 'mcq',
     section,
@@ -59,7 +74,14 @@ const mcq = (section: string, body: string, options: string[], correct: number[]
     correctOptionIndexes: correct,
   }) as McqQuestion;
 
-const q1 = mcq('Aptitude', 'A train 150 m long passes a pole in 15 seconds. What is its speed in km/h?', ['30', '36', '45', '54'], [1], 2, 0.5);
+const q1 = mcq(
+  'Aptitude',
+  'A train 150 m long passes a pole in 15 seconds. What is its speed in km/h?',
+  ['30', '36', '45', '54'],
+  [1],
+  2,
+  0.5,
+);
 const q2 = mcq(
   'Aptitude',
   'If the ratio of boys to girls in a class is **3 : 2** and there are 40 students, how many girls are there?',
@@ -68,7 +90,14 @@ const q2 = mcq(
   2,
   0.5,
 );
-const q3 = mcq('Aptitude', 'Find the next number in the series: `2, 6, 12, 20, 30, ?`', ['36', '40', '42', '56'], [2], 2, 0.5);
+const q3 = mcq(
+  'Aptitude',
+  'Find the next number in the series: `2, 6, 12, 20, 30, ?`',
+  ['36', '40', '42', '56'],
+  [2],
+  2,
+  0.5,
+);
 const q4 = mcq(
   'CS Fundamentals',
   'What is the worst-case time complexity of binary search on a sorted array of `n` elements?',
@@ -103,9 +132,11 @@ const q8 = seedQuestion(ctx, test.id, {
   body: 'What is a **primary key** in a relational database? Give one example.',
   marks: 5,
   maxWords: 100,
-  modelAnswer: 'A column (or set of columns) that uniquely identifies each row and cannot be NULL, e.g. roll_number in a students table.',
+  modelAnswer:
+    'A column (or set of columns) that uniquely identifies each row and cannot be NULL, e.g. roll_number in a students table.',
 });
-const sumSolution = 'n = int(input())\nnums = list(map(int, input().split()))\nprint(sum(x for x in nums if x % 2 == 0))\n';
+const sumSolution =
+  'n = int(input())\nnums = list(map(int, input().split()))\nprint(sum(x for x in nums if x % 2 == 0))\n';
 const q9 = seedQuestion(ctx, test.id, {
   type: 'coding',
   section: 'Coding',
@@ -161,8 +192,25 @@ interface Persona {
 }
 
 const personas: Persona[] = [
-  { name: 'Aarav Sharma', college: 'NIT Trichy', branch: 'CSE', state: 'submitted', level: 'strong', startedAgo: 190, took: 38 },
-  { name: 'Diya Nair', college: 'NIT Trichy', branch: 'ECE', state: 'submitted', level: 'good', startedAgo: 185, took: 44, events: [{ type: 'tab_switch', at: 12, seconds: 6 }] },
+  {
+    name: 'Aarav Sharma',
+    college: 'NIT Trichy',
+    branch: 'CSE',
+    state: 'submitted',
+    level: 'strong',
+    startedAgo: 190,
+    took: 38,
+  },
+  {
+    name: 'Diya Nair',
+    college: 'NIT Trichy',
+    branch: 'ECE',
+    state: 'submitted',
+    level: 'good',
+    startedAgo: 185,
+    took: 44,
+    events: [{ type: 'tab_switch', at: 12, seconds: 6 }],
+  },
   {
     name: 'Kabir Mehta',
     college: 'PSG Tech',
@@ -181,7 +229,16 @@ const personas: Persona[] = [
       { type: 'tab_switch', at: 20, seconds: 30 },
     ],
   },
-  { name: 'Meera Iyer', college: 'PSG Tech', branch: 'CSE', state: 'submitted', level: 'average', startedAgo: 178, took: 45, reason: 'time_expired' },
+  {
+    name: 'Meera Iyer',
+    college: 'PSG Tech',
+    branch: 'CSE',
+    state: 'submitted',
+    level: 'average',
+    startedAgo: 178,
+    took: 45,
+    reason: 'time_expired',
+  },
   {
     name: 'Rohan Gupta',
     college: 'VIT Vellore',
@@ -195,10 +252,43 @@ const personas: Persona[] = [
       { type: 'copy_blocked', at: 22, meta: { length: 96 } },
     ],
   },
-  { name: 'Sneha Reddy', college: 'VIT Vellore', branch: 'EEE', state: 'submitted', level: 'weak', startedAgo: 165, took: 31, events: [{ type: 'focus_lost', at: 8, seconds: 3 }] },
-  { name: 'Vikram Singh', college: 'SSN College', branch: 'CSE', state: 'submitted', level: 'strong', startedAgo: 160, took: 35 },
-  { name: 'Ananya Das', college: 'SSN College', branch: 'IT', state: 'in_progress', level: 'good', startedAgo: 18 },
-  { name: 'Farhan Ali', college: 'SSN College', branch: 'MECH', state: 'in_progress', level: 'average', startedAgo: 30, quiet: true, events: [{ type: 'tab_switch', at: 10, seconds: null }] },
+  {
+    name: 'Sneha Reddy',
+    college: 'VIT Vellore',
+    branch: 'EEE',
+    state: 'submitted',
+    level: 'weak',
+    startedAgo: 165,
+    took: 31,
+    events: [{ type: 'focus_lost', at: 8, seconds: 3 }],
+  },
+  {
+    name: 'Vikram Singh',
+    college: 'SSN College',
+    branch: 'CSE',
+    state: 'submitted',
+    level: 'strong',
+    startedAgo: 160,
+    took: 35,
+  },
+  {
+    name: 'Ananya Das',
+    college: 'SSN College',
+    branch: 'IT',
+    state: 'in_progress',
+    level: 'good',
+    startedAgo: 18,
+  },
+  {
+    name: 'Farhan Ali',
+    college: 'SSN College',
+    branch: 'MECH',
+    state: 'in_progress',
+    level: 'average',
+    startedAgo: 30,
+    quiet: true,
+    events: [{ type: 'tab_switch', at: 10, seconds: null }],
+  },
   { name: 'Lakshmi Menon', college: 'NIT Trichy', branch: 'CSE', state: 'not_started' },
   { name: 'Nikhil Joshi', college: 'PSG Tech', branch: 'ECE', state: 'not_started' },
   { name: 'Pooja Verma', college: 'VIT Vellore', branch: 'CSE', state: 'not_started' },
@@ -207,7 +297,10 @@ const personas: Persona[] = [
 const CODE: Record<Level, [string, string]> = {
   strong: [sumSolution, palindromeSolution],
   good: [sumSolution, 's = input().lower()\nprint("YES" if s == s[::-1] else "NO")\n'],
-  average: ['n = int(input())\nnums = list(map(int, input().split()))\nprint(sum(nums))\n', 's = input()\nprint("YES" if s == s[::-1] else "NO")\n'],
+  average: [
+    'n = int(input())\nnums = list(map(int, input().split()))\nprint(sum(nums))\n',
+    's = input()\nprint("YES" if s == s[::-1] else "NO")\n',
+  ],
   weak: ['n = int(input())\nnums = input().split()\nprint(sum(nums))\n', ''],
 };
 const ESSAY: Record<Level, [string, string]> = {
@@ -215,8 +308,14 @@ const ESSAY: Record<Level, [string, string]> = {
     'A process is a running program with its own memory space and resources. A thread is a path of execution inside a process; threads of one process share memory, so they are cheaper to create and switch. I would use threads for I/O-bound work such as handling many network requests.',
     'A primary key uniquely identifies each row in a table and cannot be NULL. Example: the roll_number column in a students table.',
   ],
-  good: ['Processes have separate memory, threads share the memory of their process. Threads are lighter and good for concurrent tasks.', 'It is the unique identifier of a row, like an employee id.'],
-  average: ['A thread is a small process. Process is heavy and thread is light.', 'Primary key is the main column of the table.'],
+  good: [
+    'Processes have separate memory, threads share the memory of their process. Threads are lighter and good for concurrent tasks.',
+    'It is the unique identifier of a row, like an employee id.',
+  ],
+  average: [
+    'A thread is a small process. Process is heavy and thread is light.',
+    'Primary key is the main column of the table.',
+  ],
   weak: ['Process and thread are both used for running programs.', ''],
 };
 /** How many of the six MCQs each level gets right; the rest are answered wrongly or left blank. */
@@ -234,16 +333,28 @@ function answerAll(attemptId: number, level: Level, upTo: number): void {
     if (q.type === 'mcq') {
       const correct = index < MCQ_CORRECT[level];
       const skip = !correct && index % 2 === 1;
-      seedAnswer(ctx, attemptId, q.id, skip ? null : { type: 'mcq', selectedOptionIds: correct ? q.config.correctOptionIds : wrongSelection(q) }, {
-        timeSpentMs,
-        flagged: index === 4 && level !== 'strong',
-      });
+      seedAnswer(
+        ctx,
+        attemptId,
+        q.id,
+        skip
+          ? null
+          : { type: 'mcq', selectedOptionIds: correct ? q.config.correctOptionIds : wrongSelection(q) },
+        {
+          timeSpentMs,
+          flagged: index === 4 && level !== 'strong',
+        },
+      );
     } else if (q.type === 'subjective') {
       const text = ESSAY[level][q.id === q7.id ? 0 : 1];
-      seedAnswer(ctx, attemptId, q.id, text ? { type: 'subjective', text } : null, { timeSpentMs: timeSpentMs * 2 });
+      seedAnswer(ctx, attemptId, q.id, text ? { type: 'subjective', text } : null, {
+        timeSpentMs: timeSpentMs * 2,
+      });
     } else {
       const code = CODE[level][q.id === q9.id ? 0 : 1];
-      seedAnswer(ctx, attemptId, q.id, code ? { type: 'coding', code } : null, { timeSpentMs: timeSpentMs * 4 });
+      seedAnswer(ctx, attemptId, q.id, code ? { type: 'coding', code } : null, {
+        timeSpentMs: timeSpentMs * 4,
+      });
     }
   });
 }
@@ -281,7 +392,11 @@ for (const p of personas) {
   if (p.state === 'in_progress') {
     answerAll(attempt.id, p.level!, p.quiet ? 3 : 5);
     const lastSeen = p.quiet ? startedAt + 10 * MIN : realNow - 5_000;
-    db.prepare('UPDATE attempts SET last_heartbeat_at = ?, current_question_id = ? WHERE id = ?').run(lastSeen, mcqs[3]!.id, attempt.id);
+    db.prepare('UPDATE attempts SET last_heartbeat_at = ?, current_question_id = ? WHERE id = ?').run(
+      lastSeen,
+      mcqs[3]!.id,
+      attempt.id,
+    );
     links.push(`${p.name} (in progress): ${origin}/c/${candidate.invite_token}`);
     continue;
   }
@@ -300,7 +415,7 @@ await grader.whenIdle();
 await grader.stop();
 
 // Mark the written answers of the first four submitted candidates; the rest stay "needs review".
-const admin = db.prepare("SELECT id FROM admins ORDER BY id LIMIT 1").get() as { id: number } | undefined;
+const admin = db.prepare('SELECT id FROM admins ORDER BY id LIMIT 1').get() as { id: number } | undefined;
 const toMark = db
   .prepare(
     `SELECT a.id, a.attempt_id, q.marks, a.response FROM answers a
@@ -311,9 +426,11 @@ const toMark = db
   )
   .all(test.id) as { id: number; attempt_id: number; marks: number; response: string | null }[];
 for (const row of toMark) {
-  const length = row.response ? (JSON.parse(row.response) as { text?: string }).text?.length ?? 0 : 0;
+  const length = row.response ? ((JSON.parse(row.response) as { text?: string }).text?.length ?? 0) : 0;
   const score = Math.min(row.marks, Math.round((length / 60) * 2) / 2);
-  db.prepare('UPDATE answers SET manual_score = ?, graded_by = ?, graded_at = ?, grader_comment = ? WHERE id = ?').run(
+  db.prepare(
+    'UPDATE answers SET manual_score = ?, graded_by = ?, graded_at = ?, grader_comment = ? WHERE id = ?',
+  ).run(
     score,
     admin?.id ?? null,
     realNow,

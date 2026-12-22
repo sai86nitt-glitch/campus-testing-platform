@@ -16,7 +16,14 @@ export function sha256(value: string): string {
 
 const SCRYPT = { N: 1 << 15, r: 8, p: 1, keyLength: 64, maxmem: 128 * 1024 * 1024 };
 
-function scrypt(password: string, salt: Buffer, N: number, r: number, p: number, keyLength: number): Promise<Buffer> {
+function scrypt(
+  password: string,
+  salt: Buffer,
+  N: number,
+  r: number,
+  p: number,
+  keyLength: number,
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     scryptCb(password.normalize('NFKC'), salt, keyLength, { N, r, p, maxmem: SCRYPT.maxmem }, (err, key) =>
       err ? reject(err) : resolve(key),
@@ -37,7 +44,14 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const [, n, r, p, saltB64, hashB64] = parts as [string, string, string, string, string, string];
   const expected = Buffer.from(hashB64, 'base64');
   try {
-    const actual = await scrypt(password, Buffer.from(saltB64, 'base64'), Number(n), Number(r), Number(p), expected.length);
+    const actual = await scrypt(
+      password,
+      Buffer.from(saltB64, 'base64'),
+      Number(n),
+      Number(r),
+      Number(p),
+      expected.length,
+    );
     return actual.length === expected.length && timingSafeEqual(actual, expected);
   } catch {
     return false;
