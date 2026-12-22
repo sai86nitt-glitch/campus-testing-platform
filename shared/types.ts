@@ -471,8 +471,7 @@ export interface PublicTestInfo {
 }
 
 export type TestAvailability =
-  | { open: true }
-  | { open: false; reason: 'not_published' | 'not_started_yet' | 'window_closed' | 'closed' };
+  { open: true } | { open: false; reason: 'not_published' | 'not_started_yet' | 'window_closed' | 'closed' };
 
 export interface RegisterRequest extends CandidateInput {
   accessCode?: string;
@@ -508,6 +507,12 @@ export interface ClientInfo {
   /** screen.isExtended when the browser supports it, else null. */
   isExtended: boolean | null;
   touchPoints: number;
+  /** navigator.userAgentData?.mobile (Chromium browsers); null or absent when the browser does not expose it. */
+  uaMobile?: boolean | null;
+  /** matchMedia('(pointer: coarse)'): the PRIMARY pointer is a finger (touchscreen laptops report false). */
+  pointerCoarse?: boolean;
+  /** matchMedia('(hover: none)'): the primary pointer cannot hover. */
+  hoverNone?: boolean;
 }
 
 export interface StartRequest {
@@ -630,12 +635,7 @@ export interface SubmitResponse extends SyncResponse {
 // ───────────────────────────── Python runner ─────────────────────────────
 
 export type RunStatus =
-  | 'ok'
-  | 'runtime_error'
-  | 'timeout'
-  | 'memory_limit'
-  | 'output_limit'
-  | 'internal_error';
+  'ok' | 'runtime_error' | 'timeout' | 'memory_limit' | 'output_limit' | 'internal_error';
 
 export interface RunResult {
   status: RunStatus;

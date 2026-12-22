@@ -9,13 +9,30 @@ export interface RequirementFailure {
   message: string;
 }
 
-type DeviceInfo = Pick<ClientInfo, 'userAgent' | 'touchPoints'>;
+type DeviceInfo = Pick<ClientInfo, 'userAgent' | 'touchPoints'> &
+  Partial<Pick<ClientInfo, 'uaMobile' | 'pointerCoarse' | 'hoverNone' | 'screenWidth' | 'screenHeight'>>;
 
-/** Phones and tablets. iPadOS Safari identifies itself as a Mac, so a "Mac" with a touch screen is an iPad. */
+/** A phone-sized screen in CSS pixels. Not 600 or 768: a 1366×768 laptop at 150 % scaling reports 911×512. */
+const PHONE_SCREEN_MAX_PX = 480;
+
+/**
+ * Phones and tablets (a usability gate, not a security control: every signal can be spoofed). The rules were
+ * checked against emulated phones, tablets and laptops; a touchscreen laptop must pass, so touch points
+ * alone never refuse a device.
+ */
 export function isMobileDevice(info: DeviceInfo): boolean {
   const ua = info.userAgent;
-  if (/Android|iPhone|iPad|iPod|Mobile|Windows Phone|IEMobile|Opera Mini|Silk\//i.test(ua)) return true;
-  if (/Macintosh/i.test(ua) && info.touchPoints > 1) return true;
+  // Chrome and Edge on Android say so themselves, even with "Desktop site" switched on.
+  if (info.uaMobile === true) return true;
+  if (/Android|iPhone|iPad|iPod|Windows Phone|webOS|BlackBerry|Opera Mini|IEMobile|Silk|Kindle/i.test(ua))
+    return true;
+  // iPadOS Safari identifies itself as a Mac, but macOS itself has no touch input.
+  if (/Macintosh/i.test(ua) && info.touchPoints > 0) return true;
+  // Touch-first device: the primary pointer is a finger and cannot hover. Touchscreen laptops report a fine
+  // primary pointer (their touch screen only shows up in touchPoints).
+  if (info.pointerCoarse === true && info.hoverNone === true) return true;
+  const shortSide = Math.min(info.screenWidth ?? 0, info.screenHeight ?? 0);
+  if (shortSide > 0 && shortSide < PHONE_SCREEN_MAX_PX) return true;
   return false;
 }
 
@@ -24,7 +41,10 @@ export function isMobileDevice(info: DeviceInfo): boolean {
  * the server repeats it on start/resume (the report is client-supplied, so this is a guard against honest
  * mistakes, not a security boundary). Fullscreen availability is checked only in the browser.
  */
-export function checkClientRequirements(proctoring: ProctoringSettings, info: ClientInfo): RequirementFailure[] {
+export function checkClientRequirements(
+  proctoring: ProctoringSettings,
+  info: ClientInfo,
+): RequirementFailure[] {
   const failures: RequirementFailure[] = [];
   if (proctoring.desktopOnly && isMobileDevice(info)) {
     failures.push({

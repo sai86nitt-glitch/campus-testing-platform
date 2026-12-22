@@ -22,7 +22,11 @@ const hasAtMostTwoDecimals = (n: number) => Math.abs(n * 100 - Math.round(n * 10
 /** Normalise line endings without touching leading whitespace (code, stdin, expected output). */
 const normalizeNewlines = (s: string) => s.replace(/\r\n?/g, '\n');
 
-const text = (max: number) => z.string().max(max).transform((s) => s.trim());
+const text = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .transform((s) => s.trim());
 const requiredText = (max: number, message = 'Required') =>
   z
     .string()
@@ -199,7 +203,11 @@ export const mcqQuestionInputSchema = z
     }
     const texts = new Set(q.options.map((o) => o.text));
     if (texts.size !== q.options.length) {
-      ctx.addIssue({ code: 'custom', path: ['options'], message: 'Options must be different from each other' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['options'],
+        message: 'Options must be different from each other',
+      });
     }
     if (q.multiSelect === false && seen.size > 1) {
       ctx.addIssue({
@@ -227,7 +235,10 @@ export const subjectiveQuestionInputSchema = z.object({
 const codeSchema = z
   .string()
   .transform(normalizeNewlines)
-  .refine((s) => utf8Length(s) <= LIMITS.codeMaxBytes, `Code must be at most ${LIMITS.codeMaxBytes / 1024} KB`);
+  .refine(
+    (s) => utf8Length(s) <= LIMITS.codeMaxBytes,
+    `Code must be at most ${LIMITS.codeMaxBytes / 1024} KB`,
+  );
 
 export const testCaseInputSchema = z.object({
   input: rawText(LIMITS.testCaseInputMaxChars),
@@ -300,6 +311,9 @@ export const clientInfoSchema = z.object({
   devicePixelRatio: z.number().min(0).max(100),
   isExtended: z.boolean().nullable(),
   touchPoints: z.number().int().min(0).max(100),
+  uaMobile: z.boolean().nullable().optional(),
+  pointerCoarse: z.boolean().optional(),
+  hoverNone: z.boolean().optional(),
 });
 
 export const startSchema = z.object({ clientInfo: clientInfoSchema });
@@ -325,13 +339,22 @@ export const proctorEventInputSchema = z.object({
   id: z.string().min(8).max(64),
   type: z.enum(CLIENT_EVENT_TYPES as [string, ...string[]]),
   clientTime: z.number().finite(),
-  durationMs: z.number().int().min(0).max(24 * 3_600_000).nullable().optional(),
+  durationMs: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 3_600_000)
+    .nullable()
+    .optional(),
   questionId: z.number().int().positive().nullable().optional(),
   meta: z
     .record(z.string(), z.unknown())
     .nullable()
     .optional()
-    .refine((m) => m == null || utf8Length(JSON.stringify(m)) <= LIMITS.eventMetaMaxBytes, 'Event details too large'),
+    .refine(
+      (m) => m == null || utf8Length(JSON.stringify(m)) <= LIMITS.eventMetaMaxBytes,
+      'Event details too large',
+    ),
 });
 
 export const syncSchema = z.object({
@@ -339,7 +362,14 @@ export const syncSchema = z.object({
   currentQuestionId: z.number().int().positive().nullable().optional(),
   answers: z.array(syncAnswerSchema).max(LIMITS.maxQuestionsPerTest).optional(),
   timeSpentMs: z
-    .record(z.string().regex(/^\d+$/), z.number().int().min(0).max(48 * 3_600_000))
+    .record(
+      z.string().regex(/^\d+$/),
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(48 * 3_600_000),
+    )
     .optional(),
   events: z.array(proctorEventInputSchema).max(LIMITS.maxEventsPerSync).optional(),
 });
