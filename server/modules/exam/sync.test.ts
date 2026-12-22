@@ -1181,16 +1181,16 @@ describe('POST /api/attempt/submit', () => {
     expect(answerRow(attempt.id, written.id)?.response).toBeNull();
   });
 
-  it('accepts the final flush inside the grace period as a candidate submit', async () => {
+  it('accepts the final flush inside the grace period, as the time running out', async () => {
     const { attempt, token, written } = running();
     h.clock.set(attempt.deadline_at + EXAM.submitGraceMs);
     const res = await client.submit(token, { answers: [answer(written.id, text('just in time'), 1)] });
     expect(res.body).toMatchObject({
-      submitReason: 'candidate',
+      submitReason: 'time_expired',
       answeredCount: 1,
       ackedSeqs: { [written.id]: 1 },
     });
-    expect(attemptRow(h, attempt.id).submitted_at).toBe(h.clock.now());
+    expect(attemptRow(h, attempt.id).submitted_at).toBe(attempt.deadline_at);
   });
 
   it('keeps violation_limit as the reason when the submit itself reaches the limit', async () => {

@@ -2,8 +2,14 @@
 import { randomInt } from 'node:crypto';
 import type { Request } from 'express';
 import type { AppContext } from '../../context';
-import { tx } from '../../db';
-import { getAttemptRow, getAttemptRowByCandidate, getTestRow, testSettings } from '../../db/queries';
+import { parseJson, tx } from '../../db';
+import {
+  getAttemptRow,
+  getAttemptRowByCandidate,
+  getTestRow,
+  questionCounts,
+  testSettings,
+} from '../../db/queries';
 import type { AttemptRow, CandidateRow, TestRow } from '../../db/rows';
 import { randomToken, seededRandom, sha256, shuffled } from '../../lib/crypto';
 import { HttpError } from '../../lib/errors';
@@ -12,8 +18,8 @@ import { EXAM } from '../../../shared/constants';
 import { checkClientRequirements } from '../../../shared/device';
 import type { ClientInfo, Question, StartResponse, TestSettings } from '../../../shared/types';
 import { recomputeAttemptScore } from '../grading';
-import { finalizeAttempt, recordServerEvent } from '../lifecycle';
-import { testAvailability, testNotAvailable } from './availability';
+import { closeOpenEpisodes, finalizeAttempt, recordServerEvent } from '../lifecycle';
+import { testAvailability, unavailableError } from './availability';
 import { buildExamPayload, listTestQuestions } from './payload';
 
 /** SPEC §11: attempt tokens are 32 random bytes; only their SHA-256 is stored. */
@@ -181,15 +187,50 @@ function previousSessionAlive(ctx: AppContext, attempt: AttemptRow): boolean {
   return reopened.at === null || lastSeenAt > reopened.at;
 }
 
+/** How the browser that asks to resume relates to the one that ran the attempt until now. */
+export type BrowserMatch = 'same' | 'different' | 'unknown';
+
+/** Compares the per-browser identifiers (ClientInfo.browserId); `unknown` when either side has none. */
+export function matchBrowser(storedClientInfo: string | null, clientInfo: ClientInfo): BrowserMatch {
+  const previous = parseJson<Partial<ClientInfo> | null>(storedClientInfo, null)?.browserId;
+  const current = clientInfo.browserId;
+  if (typeof previous !== 'string' || previous === '' || !current) return 'unknown';
+  return previous === current ? 'same' : 'different';
+}
+
+/**
+ * What a resume is recorded as (SPEC §6, §7):
+ * - the same browser coming back (a reload through the personal link, a tab closed by accident, a crash):
+ *   session_resumed, however recently the old page was heard from. One person, one computer.
+ * - another browser or device while the previous session is alive: session_takeover.
+ * - another browser or device after the previous session went quiet: session_moved.
+ * - a browser that sends no identifier (storage blocked) cannot be told apart: takeover while the previous
+ *   session is alive, a plain resume otherwise, as before the identifier existed.
+ */
+export function resumeEventType(
+  browser: BrowserMatch,
+  previousAlive: boolean,
+): 'session_resumed' | 'session_takeover' | 'session_moved' {
+  if (browser === 'same') return 'session_resumed';
+  if (previousAlive) return 'session_takeover';
+  return browser === 'different' ? 'session_moved' : 'session_resumed';
+}
+
 function resumeAttempt(
   ctx: AppContext,
   attempt: AttemptRow,
   session: ClientSession,
   token: string,
 ): AttemptRow {
-  const alive = previousSessionAlive(ctx, attempt);
+  const previousSessionWasAlive = previousSessionAlive(ctx, attempt);
+  const browser = matchBrowser(attempt.client_info, session.clientInfo);
   recordContact(ctx, attempt, session.ip);
-  recordServerEvent(ctx, attempt.id, alive ? 'session_takeover' : 'session_resumed');
+  // The page that ran the attempt until now cannot report any more (its token dies below), so the
+  // episodes it left open end here: the candidate is, at the least, looking at the test again.
+  closeOpenEpisodes(ctx, attempt.id, ctx.now(), 'new_session');
+  recordServerEvent(ctx, attempt.id, resumeEventType(browser, previousSessionWasAlive), {
+    meta: { browser, previousSessionAlive: previousSessionWasAlive },
+  });
   // Replacing the hash is what ends the previous session: its token matches nothing from now on.
   ctx.db
     .prepare('UPDATE attempts SET token_hash = ?, user_agent = ?, client_info = ? WHERE id = ?')
@@ -222,8 +263,11 @@ export function startOrResumeAttempt(
     // The window and the status only gate NEW attempts: closing a test or reaching the end of its window
     // never cuts off a candidate who has already started (SPEC §4).
     if (!existing) {
-      const availability = testAvailability(test, ctx.now());
-      if (!availability.open) throw testNotAvailable(availability.reason);
+      // Publishing needs a question, but should a published test ever be without one: an attempt on an
+      // empty paper could only be submitted empty, and its candidate could never start again.
+      const questionCount = questionCounts(ctx.db, test.id).total;
+      const availability = testAvailability(test, ctx.now(), questionCount);
+      if (!availability.open) throw unavailableError(test, availability.reason, questionCount);
     }
     const failures = checkClientRequirements(settings.proctoring, clientInfo);
     if (failures.length > 0) {
@@ -245,7 +289,11 @@ export function startOrResumeAttempt(
       : createAttempt(ctx, test, settings, candidate, session, token);
     return {
       created: !existing,
-      response: { attemptToken: token, exam: buildExamPayload(ctx, attempt, test, candidate) },
+      response: {
+        attemptToken: token,
+        exam: buildExamPayload(ctx, attempt, test, candidate),
+        resumed: existing !== undefined,
+      },
     };
   });
 }

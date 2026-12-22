@@ -34,6 +34,37 @@ describe('eventDetails', () => {
     expect(details(1, 'multiple_monitors', 0)).toContain('monitor was not removed');
   });
 
+  it('says how an episode ended that the server had to close, and keeps "did not return" for the end of the test', () => {
+    const away = (closedBy: string) => event(1, 'tab_switch', 0, { durationMs: 90_000, meta: { closedBy } });
+    expect(eventDetails(away('attempt_end'), true)).toContain('did not return before the test ended');
+    // Also once the attempt has been reopened and is in progress again: the episode ended with the first sitting.
+    expect(eventDetails(away('attempt_end'), false)).toContain('did not return before the test ended');
+    expect(eventDetails(away('new_session'), false)).toContain('until the test was opened again');
+    expect(eventDetails(away('page_reload'), false)).toContain('until the test page was loaded again');
+    expect(eventDetails(away('something else'), true)).not.toMatch(/return|never reported/);
+    const monitor = event(1, 'multiple_monitors', 0, {
+      durationMs: 5_000,
+      meta: { closedBy: 'attempt_end' },
+    });
+    expect(eventDetails(monitor, true)).toContain('monitor was not removed');
+    const offline = event(1, 'network_offline', 0, { durationMs: 5_000, meta: { closedBy: 'attempt_end' } });
+    expect(eventDetails(offline, true)).toContain('still offline when the test ended');
+  });
+
+  it('names the keys of a print attempt and which browser resumed the test', () => {
+    const withMeta = (type: Parameters<typeof event>[1], meta: Record<string, unknown>) =>
+      details(1, type, 0, { meta });
+    expect(withMeta('print_attempt', { combo: 'Mod+P', prevented: true })).toContain('Keys: Mod+P.');
+    expect(withMeta('print_attempt', { combo: 'PrintScreen', prevented: false })).toContain(
+      'do not let a page block this key',
+    );
+    expect(withMeta('session_resumed', { browser: 'same' })).toContain('The same browser as before.');
+    expect(withMeta('session_moved', { browser: 'different' })).toContain('A different browser or device');
+    expect(withMeta('session_takeover', { browser: 'unknown' })).toContain('sent no identifier');
+    expect(withMeta('session_takeover', { browser: 'toString' })).not.toMatch(/function|native/);
+    expect(withMeta('tab_switch', { pageHidden: true })).toContain('began as a loss of focus');
+  });
+
   it('ignores details of an unexpected shape and never shows internal names', () => {
     for (const type of PROCTOR_EVENT_TYPES) {
       const meta = { reason: 'toString', length: 'x', minutes: null, by: 3, combo: {}, someKey: 'raw_value' };

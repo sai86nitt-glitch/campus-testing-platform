@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CandidateRow } from '../../db/rows';
-import { seedAttempt, seedCandidate, seedSampleQuestions, seedTest, type Harness } from '../../testing';
+import {
+  seedAttempt,
+  seedCandidate,
+  seedQuestion,
+  seedSampleQuestions,
+  seedTest,
+  type Harness,
+} from '../../testing';
 import type { PublicTestInfo } from '../../../shared/types';
 import { createExamHarness, examClient } from './fixtures';
 
@@ -17,6 +24,19 @@ afterEach(async () => {
 });
 
 const HOUR = 3_600_000;
+
+/** A test as publishing leaves it: with a question. Candidates cannot register for an empty paper. */
+function readyTest(options: Parameters<typeof seedTest>[1] = {}) {
+  const test = seedTest(h.ctx, options);
+  seedQuestion(h.ctx, test.id, {
+    type: 'mcq',
+    body: 'Pick one',
+    marks: 1,
+    options: [{ text: 'A' }, { text: 'B' }],
+    correctOptionIndexes: [0],
+  });
+  return test;
+}
 
 function candidatesOf(testId: number): CandidateRow[] {
   return h.ctx.db
@@ -79,13 +99,13 @@ describe('GET /api/public/tests/:shareToken', () => {
   });
 
   it('says no access code is needed when the test has none', async () => {
-    const test = seedTest(h.ctx);
+    const test = readyTest();
     const res = await client.publicTest(test.share_token);
     expect(res.body.test.accessCodeRequired).toBe(false);
   });
 
   it('describes an invite-only test too, so its landing page can explain what to do', async () => {
-    const test = seedTest(h.ctx, { accessMode: 'invite', accessCode: 'UNUSED' });
+    const test = readyTest({ accessMode: 'invite', accessCode: 'UNUSED' });
     const res = await client.publicTest(test.share_token);
     expect(res.status).toBe(200);
     expect(res.body.test.accessMode).toBe('invite');
@@ -95,7 +115,7 @@ describe('GET /api/public/tests/:shareToken', () => {
 
   describe('availability', () => {
     const availabilityOf = async (options: Parameters<typeof seedTest>[1]) => {
-      const test = seedTest(h.ctx, options);
+      const test = readyTest(options);
       return (await client.publicTest(test.share_token)).body.test.availability;
     };
 
@@ -133,7 +153,7 @@ describe('GET /api/public/tests/:shareToken', () => {
     });
 
     it('is computed at the time of the request', async () => {
-      const test = seedTest(h.ctx, { startsAt: h.clock.now() + HOUR, endsAt: h.clock.now() + 2 * HOUR });
+      const test = readyTest({ startsAt: h.clock.now() + HOUR, endsAt: h.clock.now() + 2 * HOUR });
       const at = async () => (await client.publicTest(test.share_token)).body.test.availability;
       expect(await at()).toEqual({ open: false, reason: 'not_started_yet' });
       h.clock.advance(HOUR);
@@ -148,7 +168,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
   const asha = { name: 'Asha Rao', email: 'asha@example.com' };
 
   it('creates a self-registered candidate and returns the personal link token', async () => {
-    const test = seedTest(h.ctx);
+    const test = readyTest();
     const res = await client.register(test.share_token, {
       name: '  Asha Rao ',
       email: ' Asha@Example.COM ',
@@ -182,7 +202,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
   });
 
   it('refuses registration on an invite-only test and points to the personal link', async () => {
-    const test = seedTest(h.ctx, { accessMode: 'invite' });
+    const test = readyTest({ accessMode: 'invite' });
     const res = await client.register(test.share_token, asha);
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('forbidden');
@@ -191,7 +211,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
   });
 
   it('rejects a body without a name or with a malformed email, naming the fields', async () => {
-    const test = seedTest(h.ctx);
+    const test = readyTest();
     const res = await client.register(test.share_token, { name: '   ', email: 'not-an-email' });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('validation_error');
@@ -204,7 +224,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
 
   describe('when the test is not open', () => {
     it('accepts registration before the window opens', async () => {
-      const test = seedTest(h.ctx, { startsAt: h.clock.now() + HOUR });
+      const test = readyTest({ startsAt: h.clock.now() + HOUR });
       const res = await client.register(test.share_token, asha);
       expect(res.status).toBe(201);
       // ...but the candidate cannot start yet.
@@ -217,7 +237,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
       ['closed', { status: 'closed' }],
       ['window_closed', { endsAt: -1 }],
     ] as const)('refuses with test_not_available (%s)', async (reason, options) => {
-      const test = seedTest(h.ctx, {
+      const test = readyTest({
         ...options,
         ...('endsAt' in options ? { endsAt: h.clock.now() + options.endsAt } : {}),
       });
@@ -231,7 +251,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
 
   describe('access code', () => {
     it('refuses a wrong code and a missing code', async () => {
-      const test = seedTest(h.ctx, { accessCode: 'Drive2026' });
+      const test = readyTest({ accessCode: 'Drive2026' });
       for (const body of [{ ...asha, accessCode: 'Drive2025' }, { ...asha, accessCode: '' }, asha]) {
         const res = await client.register(test.share_token, body);
         expect(res.status).toBe(403);
@@ -241,19 +261,19 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('accepts the right code', async () => {
-      const test = seedTest(h.ctx, { accessCode: 'Drive2026' });
+      const test = readyTest({ accessCode: 'Drive2026' });
       const res = await client.register(test.share_token, { ...asha, accessCode: 'Drive2026' });
       expect(res.status).toBe(201);
     });
 
     it('ignores capitalisation and surrounding spaces', async () => {
-      const test = seedTest(h.ctx, { accessCode: 'Drive2026' });
+      const test = readyTest({ accessCode: 'Drive2026' });
       const res = await client.register(test.share_token, { ...asha, accessCode: '  dRIVE2026\t' });
       expect(res.status).toBe(201);
     });
 
     it('does not accept a code that only starts like the right one', async () => {
-      const test = seedTest(h.ctx, { accessCode: 'Drive2026' });
+      const test = readyTest({ accessCode: 'Drive2026' });
       for (const accessCode of ['Drive', 'Drive20261', 'Drive 2026']) {
         const res = await client.register(test.share_token, { ...asha, accessCode });
         expect(res.body.error?.code).toBe('invalid_access_code');
@@ -261,7 +281,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('needs no code when the test has none, and ignores one that is sent', async () => {
-      const test = seedTest(h.ctx);
+      const test = readyTest();
       const res = await client.register(test.share_token, { ...asha, accessCode: 'whatever' });
       expect(res.status).toBe(201);
     });
@@ -269,7 +289,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
 
   describe('configured fields', () => {
     it('rejects an empty required field with the issue list of a validation error', async () => {
-      const test = seedTest(h.ctx, {
+      const test = readyTest({
         settings: { candidateFields: { rollNumber: 'required', college: 'required', phone: 'required' } },
       });
       const res = await client.register(test.share_token, {
@@ -290,7 +310,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('accepts the registration once every required field is filled', async () => {
-      const test = seedTest(h.ctx, {
+      const test = readyTest({
         settings: { candidateFields: { rollNumber: 'required', branch: 'required' } },
       });
       const res = await client.register(test.share_token, { ...asha, rollNumber: '21CS042', branch: 'CSE' });
@@ -299,14 +319,14 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('leaves an optional field empty when it is not sent', async () => {
-      const test = seedTest(h.ctx, { settings: { candidateFields: { rollNumber: 'optional' } } });
+      const test = readyTest({ settings: { candidateFields: { rollNumber: 'optional' } } });
       const res = await client.register(test.share_token, asha);
       expect(res.status).toBe(201);
       expect(candidatesOf(test.id)[0]).toMatchObject({ roll_number: '' });
     });
 
     it("stores a hidden field as '' even when the request carries a value", async () => {
-      const test = seedTest(h.ctx, {
+      const test = readyTest({
         settings: { candidateFields: { rollNumber: 'hidden', college: 'hidden' } },
       });
       const res = await client.register(test.share_token, {
@@ -319,7 +339,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('checks the access code before the fields, so the form is not probed without the code', async () => {
-      const test = seedTest(h.ctx, {
+      const test = readyTest({
         accessCode: 'Drive2026',
         settings: { candidateFields: { rollNumber: 'required' } },
       });
@@ -330,7 +350,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
 
   describe('an email that is already registered', () => {
     it('updates the details and returns the same link while the test has not been started', async () => {
-      const test = seedTest(h.ctx, {
+      const test = readyTest({
         settings: { candidateFields: { rollNumber: 'optional', college: 'optional' } },
       });
       const first = await client.register(test.share_token, {
@@ -361,7 +381,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('keeps what the admin entered in a field the form does not show', async () => {
-      const test = seedTest(h.ctx, {
+      const test = readyTest({
         settings: { candidateFields: { rollNumber: 'hidden', college: 'optional' } },
       });
       const invited = seedCandidate(h.ctx, test.id, {
@@ -386,7 +406,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('still applies the access code and the required fields', async () => {
-      const test = seedTest(h.ctx, {
+      const test = readyTest({
         accessCode: 'Drive2026',
         settings: { candidateFields: { rollNumber: 'required' } },
       });
@@ -404,7 +424,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('answers 409 already_registered once the test has been started, and changes nothing', async () => {
-      const test = seedTest(h.ctx);
+      const test = readyTest();
       seedSampleQuestions(h.ctx, test.id);
       const first = await client.register(test.share_token, asha);
       expect((await client.start(first.body.inviteToken)).status).toBe(201);
@@ -422,7 +442,7 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('answers 409 for a submitted attempt as well', async () => {
-      const test = seedTest(h.ctx);
+      const test = readyTest();
       const candidate = seedCandidate(h.ctx, test.id, { email: asha.email });
       const { attempt } = seedAttempt(h.ctx, candidate);
       h.ctx.db
@@ -434,8 +454,8 @@ describe('POST /api/public/tests/:shareToken/register', () => {
     });
 
     it('is a different candidate in a different test', async () => {
-      const one = seedTest(h.ctx);
-      const two = seedTest(h.ctx);
+      const one = readyTest();
+      const two = readyTest();
       const first = await client.register(one.share_token, asha);
       const second = await client.register(two.share_token, asha);
       expect(second.status).toBe(201);

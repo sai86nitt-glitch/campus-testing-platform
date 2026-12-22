@@ -17,7 +17,7 @@ import {
 } from '../../testing';
 import { EXAM } from '../../../shared/constants';
 import type { Question } from '../../../shared/types';
-import { finalizeAttempt, recordServerEvent, startSweeper } from './index';
+import { closeOpenEpisodes, finalizeAttempt, recordServerEvent, startSweeper } from './index';
 
 const MINUTE = 60_000;
 
@@ -314,6 +314,104 @@ describe('finalizeAttempt', () => {
     expect(getAttemptRow(h.ctx.db, attempt.id)).toMatchObject({
       status: 'submitted',
       grading_status: 'complete',
+    });
+  });
+});
+
+describe('episodes the browser left open', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+  afterEach(async () => {
+    await h.close();
+  });
+
+  const eventsOf = (attemptId: number) =>
+    listProctorEventRows(h.ctx.db, attemptId).map((event) => ({
+      type: event.type,
+      duration: event.duration_ms,
+      meta: event.meta === null ? null : (JSON.parse(event.meta) as Record<string, unknown>),
+    }));
+
+  it('ends them with the attempt: the duration runs up to the submission and says who closed it', () => {
+    const { attempt } = startAttempt(h);
+    h.clock.advance(10 * MINUTE);
+    seedEvent(h.ctx, attempt.id, 'tab_switch', { meta: { also: 'fullscreen_exit' } });
+    h.clock.advance(MINUTE);
+    seedEvent(h.ctx, attempt.id, 'multiple_monitors');
+    seedEvent(h.ctx, attempt.id, 'network_offline');
+    heartbeat(h, attempt.id);
+    h.clock.advance(30_000);
+
+    expect(finalizeAttempt(h.ctx, attempt.id, 'admin')).toBe(true);
+    expect(eventsOf(attempt.id)).toEqual([
+      { type: 'tab_switch', duration: 90_000, meta: { also: 'fullscreen_exit', closedBy: 'attempt_end' } },
+      { type: 'multiple_monitors', duration: 30_000, meta: { closedBy: 'attempt_end' } },
+      { type: 'network_offline', duration: 30_000, meta: { closedBy: 'attempt_end' } },
+      { type: 'submitted', duration: null, meta: { reason: 'admin' } },
+    ]);
+  });
+
+  it('uses the submission time, not the time of the call, when the sweeper ends the attempt later', () => {
+    const { attempt } = startAttempt(h);
+    h.clock.set(attempt.deadline_at - MINUTE);
+    seedEvent(h.ctx, attempt.id, 'focus_lost');
+    heartbeat(h, attempt.id);
+    h.clock.set(attempt.deadline_at + EXAM.sweepAfterMs);
+
+    finalizeAttempt(h.ctx, attempt.id, 'time_expired', attempt.deadline_at);
+    expect(eventsOf(attempt.id)[0]).toEqual({
+      type: 'focus_lost',
+      duration: MINUTE,
+      meta: { closedBy: 'attempt_end' },
+    });
+  });
+
+  it("leaves alone episodes that have ended, events without a duration and the server's own events", () => {
+    const { attempt } = startAttempt(h);
+    h.clock.advance(MINUTE);
+    seedEvent(h.ctx, attempt.id, 'tab_switch', { durationMs: 4_000, meta: { endedBy: 'pagehide' } });
+    seedEvent(h.ctx, attempt.id, 'paste_blocked', { meta: { length: 12 } });
+    recordServerEvent(h.ctx, attempt.id, 'session_resumed');
+    heartbeat(h, attempt.id);
+    h.clock.advance(MINUTE);
+
+    finalizeAttempt(h.ctx, attempt.id, 'candidate');
+    expect(eventsOf(attempt.id).slice(0, 3)).toEqual([
+      { type: 'tab_switch', duration: 4_000, meta: { endedBy: 'pagehide' } },
+      { type: 'paste_blocked', duration: null, meta: { length: 12 } },
+      { type: 'session_resumed', duration: null, meta: null },
+    ]);
+  });
+
+  it('closeOpenEpisodes closes only episodes that began by the given time, and counts them', () => {
+    const { attempt } = startAttempt(h);
+    h.clock.advance(MINUTE);
+    seedEvent(h.ctx, attempt.id, 'fullscreen_exit');
+    const reloadAt = h.clock.now() + 20_000;
+    h.clock.advance(40_000);
+    seedEvent(h.ctx, attempt.id, 'tab_switch');
+
+    expect(closeOpenEpisodes(h.ctx, attempt.id, reloadAt, 'page_reload', { startedBy: reloadAt })).toBe(1);
+    expect(eventsOf(attempt.id)).toEqual([
+      { type: 'fullscreen_exit', duration: 20_000, meta: { closedBy: 'page_reload' } },
+      { type: 'tab_switch', duration: null, meta: null },
+    ]);
+    expect(closeOpenEpisodes(h.ctx, attempt.id, h.clock.now(), 'new_session')).toBe(1);
+    expect(closeOpenEpisodes(h.ctx, attempt.id, h.clock.now(), 'new_session')).toBe(0);
+  });
+
+  it('replaces details that are not an object instead of failing on them', () => {
+    const { attempt } = startAttempt(h);
+    const id = seedEvent(h.ctx, attempt.id, 'tab_switch');
+    h.ctx.db.prepare('UPDATE proctor_events SET meta = ? WHERE id = ?').run('[1,2', id);
+    h.clock.advance(5_000);
+    expect(closeOpenEpisodes(h.ctx, attempt.id, h.clock.now(), 'attempt_end')).toBe(1);
+    expect(eventsOf(attempt.id)[0]).toEqual({
+      type: 'tab_switch',
+      duration: 5_000,
+      meta: { closedBy: 'attempt_end' },
     });
   });
 });
