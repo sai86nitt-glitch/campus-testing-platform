@@ -178,3 +178,41 @@ test('a second screen stops the start, and hides the test when it is connected l
   const results = await api.results(seeded.id);
   expect(results.rows.find((r) => r.candidate.email === 'tara.bose@example.com')!.attempt).toBeNull();
 });
+
+test('the test ends by itself when the time is up, with the answers given so far', async ({
+  api,
+  browser,
+}) => {
+  // One real minute: the deadline is the server's, so there is no clock to wind forward.
+  test.setTimeout(180_000);
+  const { test: seeded } = await api.createTest({ title: 'Proctoring: time limit', durationMinutes: 1 });
+  const vikram = await api.addCandidate(seeded.id, { name: 'Vikram Shah', email: 'vikram.shah@example.com' });
+
+  const candidate = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const exam = await candidate.newPage();
+  await openPersonalLink(exam, vikram.link, 'Vikram Shah');
+  await startTest(exam);
+  await exam.getByRole('radio', { name: 'New Delhi' }).check();
+  await exam.getByRole('button', { name: 'Question 3,' }).click();
+  // Still being typed when the time runs out: nothing presses Save or Submit.
+  await exam.getByLabel('Your answer').fill('Half a sentence that was never fin');
+  await expect(exam.getByRole('timer', { name: 'Time left' })).toContainText(/0:\d\d/);
+
+  await expect(exam.getByRole('heading', { name: 'Time is up' })).toBeVisible({ timeout: 90_000 });
+  await candidate.close();
+
+  const results = await api.waitUntilGraded(seeded.id);
+  const attempt = results.rows.find((r) => r.candidate.email === 'vikram.shah@example.com')!.attempt!;
+  expect(attempt).toMatchObject({
+    status: 'submitted',
+    submitReason: 'time_expired',
+    answeredCount: 2,
+    score: 2,
+  });
+  // Submitted at the deadline, not when the page got round to it.
+  expect(attempt.submittedAt).toBe(attempt.deadlineAt);
+  expect(attempt.timeTakenMs).toBe(60_000);
+  const report = await api.report(attempt.id);
+  const written = report.answers.find((answer) => answer.question.type === 'subjective')!;
+  expect(JSON.stringify(written)).toContain('Half a sentence that was never fin');
+});
