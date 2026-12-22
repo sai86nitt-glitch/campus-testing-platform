@@ -83,7 +83,11 @@ docs/              SPEC.md and user guides
   `createHarness()` from `server/testing.ts`: in-memory database, fake clock (`h.clock.advance(ms)`),
   a signed-in admin agent (`h.agent`), an anonymous client (`h.anon`) and a scriptable `FakePython`
   (`createHarness({ python: new FakePython(handler) })`). Use `realPython()` only where real Python
-  behaviour is the point of the test.
+  behaviour is the point of the test. `h.startGrader()` runs the real grading loop
+  (`await grader.whenIdle()` before asserting scores).
+- Seed data with `seedTest`, `seedQuestion`, `seedSampleQuestions`, `seedCandidate`, `seedAttempt`,
+  `seedAnswer`, `seedEvent` and `TEST_CLIENT_INFO` from `server/testing.ts` (direct inserts — they do not
+  depend on any HTTP module).
 - Test through HTTP (supertest) for routes; call functions directly for pure logic.
 - Cover the failure paths: validation errors, wrong state (409), missing rows (404), missing or wrong
   credentials (401/403).

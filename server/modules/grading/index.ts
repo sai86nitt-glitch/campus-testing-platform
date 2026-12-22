@@ -25,8 +25,9 @@ export function recomputeAttemptScore(_ctx: AppContext, _attemptId: number): voi
 }
 
 /**
- * Used when an admin reopens a submitted attempt: removes automatic scores, grading details and pending
- * jobs (manual scores are kept) and resets the attempt's totals to the in-progress state.
+ * Used when an admin reopens a submitted attempt (the candidate may change answers, so nothing graded so
+ * far stays valid): deletes the attempt's grading jobs, clears auto and manual scores, grader, comment and
+ * grading detail of every answer, and resets the attempt's totals to the in-progress state.
  */
 export function resetAttemptGrading(_ctx: AppContext, _attemptId: number): void {
   throw new Error('not implemented'); // TODO(grading module)

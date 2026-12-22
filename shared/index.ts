@@ -6,3 +6,4 @@ export * from './scoring';
 export * from './integrity';
 export * from './format';
 export * from './api';
+export * from './device';
