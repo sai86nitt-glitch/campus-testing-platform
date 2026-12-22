@@ -31,7 +31,9 @@ export function SubjectiveQuestion({ question, answer, editable, session }: Subj
         }
         error={refused}
         aside={
-          <span className={cn('tabular-nums', count.over && 'font-medium text-warning-ink')}>{count.label}</span>
+          <span className={cn('tabular-nums', count.over && 'font-medium text-warning-ink')}>
+            {count.label}
+          </span>
         }
       >
         <Textarea

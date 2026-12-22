@@ -49,7 +49,9 @@ export function NoticeToast({ notice, onDismiss }: { notice: ProctorNotice | nul
 }
 
 /** 'restored' for a few seconds after an offline or unreachable phase has ended. */
-export function useConnectionPhase(connection: ExamSnapshot['connection']): ExamSnapshot['connection'] | 'restored' {
+export function useConnectionPhase(
+  connection: ExamSnapshot['connection'],
+): ExamSnapshot['connection'] | 'restored' {
   const previous = useRef(connection);
   const [restored, setRestored] = useState(false);
 
@@ -104,7 +106,9 @@ export function ConnectionBanner({ phase, message, unsavedCount, onRetry }: Conn
       >
         <Icon
           aria-hidden
-          className={restored ? 'size-4 shrink-0 text-success-ink' : 'mt-0.5 size-4 shrink-0 text-warning-ink'}
+          className={
+            restored ? 'size-4 shrink-0 text-success-ink' : 'mt-0.5 size-4 shrink-0 text-warning-ink'
+          }
         />
         <div className="min-w-0 flex-1 text-sm">
           <p>{restored ? RESTORED_TEXT : message}</p>

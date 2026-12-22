@@ -4,13 +4,7 @@ import { IconButton } from '../../../components/ui';
 import { cn } from '../../../lib/cn';
 import type { ExamQuestion } from '../../../../../shared/types';
 import type { AnswerState } from '../engine';
-import {
-  buildPalette,
-  paletteItemLabel,
-  summarise,
-  type PaletteItem,
-  type QuestionProgress,
-} from '../logic';
+import { buildPalette, paletteItemLabel, summarise, type PaletteItem, type QuestionProgress } from '../logic';
 import { PALETTE_ID } from './TopBar';
 
 interface PaletteProps {
@@ -124,7 +118,11 @@ function Marks({ item }: { item: Pick<PaletteItem, 'progress' | 'flagged'> }) {
   return (
     <>
       {item.progress === 'answered' && (
-        <Check aria-hidden strokeWidth={3} className="absolute bottom-0.5 left-0.5 size-2.5 text-success-ink" />
+        <Check
+          aria-hidden
+          strokeWidth={3}
+          className="absolute bottom-0.5 left-0.5 size-2.5 text-success-ink"
+        />
       )}
       {item.flagged && (
         <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full border border-warning-line bg-warning-soft">

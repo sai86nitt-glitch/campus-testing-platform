@@ -64,7 +64,9 @@ export function TopBar({
 
       {count > 0 && (
         <Badge tone="warning" className="max-lg:hidden">
-          {limit > 0 ? `${count} of ${limit} warnings` : `${count} recorded ${count === 1 ? 'warning' : 'warnings'}`}
+          {limit > 0
+            ? `${count} of ${limit} warnings`
+            : `${count} recorded ${count === 1 ? 'warning' : 'warnings'}`}
         </Badge>
       )}
       {onShowInstructions && (
@@ -78,7 +80,11 @@ export function TopBar({
           Instructions
         </Button>
       )}
-      <SaveIndicator save={snapshot.save} connection={snapshot.connection} localBackup={snapshot.localBackup} />
+      <SaveIndicator
+        save={snapshot.save}
+        connection={snapshot.connection}
+        localBackup={snapshot.localBackup}
+      />
       <div className="relative">
         <Countdown session={session} />
         {snapshot.timeWarning && !covered && (

@@ -325,7 +325,12 @@ export function checkForm(form: QuestionForm): FormCheck {
   if (checked.ok && Object.keys(errors).length === 0) {
     return { ok: true, input: checked.data as QuestionInput, errors: {} };
   }
-  return { ok: false, input: null, errors: { ...checked.errors, ...errors } };
+  // A message at a field (an empty option) already says what to fix; the schema's remark about the whole
+  // list (four empty options "are the same") would only count the same problem twice.
+  const fromSchema = Object.entries(checked.errors).filter(
+    ([path]) => !Object.keys(errors).some((own) => own.startsWith(`${path}.`)),
+  );
+  return { ok: false, input: null, errors: { ...Object.fromEntries(fromSchema), ...errors } };
 }
 
 /** Paths the editor shows a message for; anything else goes to the top of the form. */

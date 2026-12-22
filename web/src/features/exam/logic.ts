@@ -210,7 +210,11 @@ export function saveLabel(
     return { tone: 'offline', label: 'Offline', detail: save.unsavedCount > 0 ? kept : since };
   }
   if (connection === 'reconnecting' || save.state === 'retrying') {
-    return { tone: 'retrying', label: 'Not saved yet, retrying', detail: save.unsavedCount > 0 ? kept : since };
+    return {
+      tone: 'retrying',
+      label: 'Not saved yet, retrying',
+      detail: save.unsavedCount > 0 ? kept : since,
+    };
   }
   if (save.state === 'saved') {
     return { tone: 'saved', label: 'All answers saved', detail: since };

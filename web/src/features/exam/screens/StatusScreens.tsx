@@ -28,7 +28,14 @@ interface MessageScreenProps {
  * A state that replaces the whole exam: one heading, a few sentences, at most two actions. The heading takes
  * the focus so that a screen reader announces the change.
  */
-function MessageScreen({ icon: Icon, tone = 'neutral', title, context, children, actions }: MessageScreenProps) {
+function MessageScreen({
+  icon: Icon,
+  tone = 'neutral',
+  title,
+  context,
+  children,
+  actions,
+}: MessageScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
@@ -41,11 +48,7 @@ function MessageScreen({ icon: Icon, tone = 'neutral', title, context, children,
         >
           <Icon className="size-5" />
         </span>
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          className="mt-5 text-xl font-semibold break-words outline-none"
-        >
+        <h1 ref={heading} tabIndex={-1} className="mt-5 text-xl font-semibold break-words outline-none">
           {title}
         </h1>
         {context && <p className="mt-1 break-words text-ink-secondary">{context}</p>}

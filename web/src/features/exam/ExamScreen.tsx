@@ -50,7 +50,10 @@ type OpenDialog = 'submit' | 'instructions' | 'clear' | null;
 const WIDE_WINDOW = '(min-width: 1100px)';
 
 function useMediaQuery(query: string): boolean {
-  const list = useMemo(() => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null), [query]);
+  const list = useMemo(
+    () => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null),
+    [query],
+  );
   return useSyncExternalStore(
     useCallback(
       (onChange: () => void) => {
@@ -308,7 +311,11 @@ function Workspace({
         />
       )}
       {snapshot.warning && !covered && (
-        <ViolationDialog key={snapshot.warning.id} warning={snapshot.warning} onDismiss={session.dismissWarning} />
+        <ViolationDialog
+          key={snapshot.warning.id}
+          warning={snapshot.warning}
+          onDismiss={session.dismissWarning}
+        />
       )}
       {blocker.state === 'blocked' && <LeaveBlockedDialog onStay={() => blocker.reset()} />}
     </div>
@@ -373,7 +380,12 @@ function QuestionArea({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-3xl px-8 py-7">
-        <QuestionHeader question={question} number={number} total={total} flagged={answer?.flagged ?? false} />
+        <QuestionHeader
+          question={question}
+          number={number}
+          total={total}
+          flagged={answer?.flagged ?? false}
+        />
         <div className="mt-5">
           <Markdown links={false}>{question.body}</Markdown>
         </div>

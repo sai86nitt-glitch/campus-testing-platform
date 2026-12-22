@@ -25,7 +25,8 @@ export function McqQuestion({ question, answer, editable, session }: McqQuestion
       <legend className="font-medium">{multi ? 'Select all that apply' : 'Choose one answer'}</legend>
       {multi && (
         <p className="mt-1 text-[13px] text-ink-secondary">
-          More than one option can be correct. Marks are given only when exactly the correct options are selected.
+          More than one option can be correct. Marks are given only when exactly the correct options are
+          selected.
         </p>
       )}
       <div className="mt-3 flex flex-col gap-2.5">
@@ -39,7 +40,10 @@ export function McqQuestion({ question, answer, editable, session }: McqQuestion
                 editable ? 'cursor-pointer' : 'cursor-not-allowed text-ink-muted',
                 checked
                   ? 'border-accent bg-accent-soft'
-                  : cn('border-line-control bg-surface', editable && 'hover:border-ink-muted hover:bg-canvas'),
+                  : cn(
+                      'border-line-control bg-surface',
+                      editable && 'hover:border-ink-muted hover:bg-canvas',
+                    ),
               )}
             >
               <input

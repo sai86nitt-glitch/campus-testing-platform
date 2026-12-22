@@ -58,8 +58,8 @@ export function SubmitDialog({
       </dl>
 
       <p className="mt-4 text-ink-secondary">
-        Time left: <span className="font-medium text-ink tabular-nums">{formatClock(clock.remainingMs)}</span>.
-        You can keep working until the time is up; the test is then submitted automatically.
+        Time left: <span className="font-medium text-ink tabular-nums">{formatClock(clock.remainingMs)}</span>
+        . You can keep working until the time is up; the test is then submitted automatically.
       </p>
 
       {onGoToUnanswered && (
@@ -120,7 +120,13 @@ function SummaryTile({ label, value, total }: { label: string; value: number; to
 }
 
 /** After a recorded violation: what was recorded, and what further ones lead to. One way to continue. */
-export function ViolationDialog({ warning, onDismiss }: { warning: ViolationWarning; onDismiss: () => void }) {
+export function ViolationDialog({
+  warning,
+  onDismiss,
+}: {
+  warning: ViolationWarning;
+  onDismiss: () => void;
+}) {
   return (
     <Dialog
       open

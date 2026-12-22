@@ -100,7 +100,9 @@ export default function CodingQuestion({
   const statement = (
     <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
       <QuestionHeader question={question} number={number} total={total} flagged={answer?.flagged ?? false} />
-      {question.title.trim() && <h3 className="mt-5 text-base font-semibold break-words">{question.title}</h3>}
+      {question.title.trim() && (
+        <h3 className="mt-5 text-base font-semibold break-words">{question.title}</h3>
+      )}
       <div className="mt-3">
         <Markdown links={false}>{question.body}</Markdown>
       </div>
@@ -303,7 +305,9 @@ function Console({ python, question, tab, onTab, stdin, onStdin, onRun, onRunSam
                 onClick={() => onTab(item.value)}
                 className={cn(
                   'flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium',
-                  selected ? 'bg-accent-soft text-accent-strong' : 'text-ink-secondary hover:bg-subtle hover:text-ink',
+                  selected
+                    ? 'bg-accent-soft text-accent-strong'
+                    : 'text-ink-secondary hover:bg-subtle hover:text-ink',
                 )}
               >
                 {item.label}
@@ -469,8 +473,8 @@ function SamplesPanel({ python, total }: { python: UsePythonRunner; total: numbe
   if (results === null) {
     return (
       <p className="px-4 py-3 text-[13px] text-ink-secondary">
-        Run sample tests checks your code against the {plural(total, 'sample case')} from the problem statement
-        and shows the expected and the actual output side by side.
+        Run sample tests checks your code against the {plural(total, 'sample case')} from the problem
+        statement and shows the expected and the actual output side by side.
       </p>
     );
   }
@@ -525,7 +529,9 @@ function SampleRow({
   const id = useId();
   const wording = result ? CASE_STATUS[result.status] : null;
   const Chevron = open ? ChevronDown : ChevronRight;
-  let status: ReactNode = <span className="text-[13px] text-ink-secondary">{pending ? 'Waiting' : 'Not run'}</span>;
+  let status: ReactNode = (
+    <span className="text-[13px] text-ink-secondary">{pending ? 'Waiting' : 'Not run'}</span>
+  );
   if (result && wording) status = <Badge tone={wording.tone}>{wording.label}</Badge>;
 
   return (
@@ -542,7 +548,9 @@ function SampleRow({
         <span className="font-medium">Sample {index + 1}</span>
         {status}
         {result && result.status !== 'not_run' && (
-          <span className="ml-auto text-[13px] text-ink-secondary tabular-nums">{runTimeLabel(result.timeMs)}</span>
+          <span className="ml-auto text-[13px] text-ink-secondary tabular-nums">
+            {runTimeLabel(result.timeMs)}
+          </span>
         )}
       </button>
       {open && result && (
