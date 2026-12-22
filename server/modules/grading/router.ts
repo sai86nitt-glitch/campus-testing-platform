@@ -33,11 +33,25 @@ export function createGradingRouter(ctx: AppContext): Router {
   router.post('/python/run', async (req, res) => {
     const body = parse(adminRunSchema, req.body);
     const results: RunResult[] = [];
+    let spentMs = 0;
     // One input after another: a reference solution with 30 inputs must not occupy every sandbox worker
     // while candidates' answers are waiting to be graded.
     for (const input of body.inputs) {
       // The admin closed the page or the proxy gave up: nobody is left to read the remaining results.
       if (req.socket.destroyed) return;
+      // The same total budget as grading one answer: 30 inputs at the longest time limit would otherwise
+      // keep this request and a sandbox worker busy for half an hour.
+      if (spentMs > PYTHON.maxGradingMsPerAnswer) {
+        results.push({
+          status: 'timeout',
+          exitCode: null,
+          stdout: '',
+          stderr: `Not run: the inputs before this one used up the ${PYTHON.maxGradingMsPerAnswer / 1000} seconds that one request may take. Run the remaining inputs again on their own.`,
+          timeMs: 0,
+          outputTruncated: false,
+        });
+        continue;
+      }
       try {
         const result = await ctx.python.run({
           code: body.code,
@@ -45,6 +59,7 @@ export function createGradingRouter(ctx: AppContext): Router {
           timeLimitMs: body.timeLimitMs ?? PYTHON.defaultTimeLimitMs,
           maxOutputBytes: PYTHON.maxOutputBytes,
         });
+        spentMs += result.timeMs;
         results.push(clipForTestCase(result));
       } catch (error) {
         ctx.logger.error('Admin code run failed', errorFields(error));

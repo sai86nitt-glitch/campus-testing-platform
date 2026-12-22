@@ -66,6 +66,23 @@ describe('POST /api/admin/python/run', () => {
     expect(python.calls).toHaveLength(0);
   });
 
+  it('stops running inputs once one request has used its total time budget', async () => {
+    const each = PYTHON.maxGradingMsPerAnswer / 2;
+    const python = new FakePython(() => ({ stdout: 'x', timeMs: each }));
+    await harness(python);
+
+    const res = await h.agent
+      .post('/api/admin/python/run')
+      .send({ code: 'pass', inputs: ['1', '2', '3', '4', '5'] });
+    expect(res.status).toBe(200);
+    const results = res.body.results as RunResult[];
+    // The budget is spent after the third run (3 × half the budget is the first total above it).
+    expect(results.map((r) => r.status)).toEqual(['ok', 'ok', 'ok', 'timeout', 'timeout']);
+    expect(python.calls).toHaveLength(3);
+    expect(results[3]).toMatchObject({ stdout: '', timeMs: 0, exitCode: null });
+    expect(results[3]!.stderr).toMatch(/^Not run: /);
+  });
+
   it('runs the code once per input, one at a time, and returns the results in input order', async () => {
     let inFlight = 0;
     let most = 0;

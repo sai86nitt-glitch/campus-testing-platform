@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from './app';
 import { bootstrapAdmin } from './auth/service';
 import { loadConfig } from './config';
@@ -7,6 +8,9 @@ import { consoleLogger, errorFields } from './lib/logger';
 import { startSweeper } from './modules/lifecycle';
 import { startGrader } from './modules/grading';
 import { PythonPool } from './sandbox/pool';
+
+/** How long a shutdown waits for answers that are being graded before it closes the database. */
+const SHUTDOWN_GRACE_MS = 8_000;
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -40,8 +44,15 @@ async function main(): Promise<void> {
     server.close();
     server.closeIdleConnections?.();
     try {
-      await grader.stop();
-      await pool.close();
+      // A container runtime kills the process about ten seconds after SIGTERM, and one answer may take
+      // minutes to grade. Past the grace period the database is closed cleanly anyway: answers whose
+      // grading was cut off are picked up again when the server starts.
+      const drained = await Promise.race([
+        grader.stop().then(() => true),
+        delay(SHUTDOWN_GRACE_MS, false, { ref: false }),
+      ]);
+      if (drained) await pool.close();
+      else logger.warn('Grading was still running at shutdown; it continues after the restart');
       db.close();
     } catch (error) {
       logger.error('Error during shutdown', errorFields(error));

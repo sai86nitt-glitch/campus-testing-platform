@@ -512,3 +512,64 @@ describe('POST /tests/:id/questions/reorder', () => {
     await reorder([1], 999).expect(404);
   });
 });
+
+describe('a published test stays ready to take', () => {
+  const setStatus = (status: 'draft' | 'published' | 'closed') =>
+    h.ctx.db.prepare('UPDATE tests SET status = ? WHERE id = ?').run(status, test.id);
+  const remove = (id: number) => h.agent.delete(`/api/admin/questions/${id}`);
+
+  it('refuses to delete the only question and keeps it', async () => {
+    const only = seedMcq();
+    setStatus('published');
+    const res = await remove(only.id);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('not_publishable');
+    expect(res.body.error.message).toMatch(/only question/);
+    expect(await questionsOf(h, test.id)).toHaveLength(1);
+  });
+
+  it('lets a question go while another one remains', async () => {
+    const first = seedMcq();
+    seedMcq({ body: 'Second' });
+    setStatus('published');
+    await remove(first.id).expect(200);
+    expect((await questionsOf(h, test.id)).map((q) => q.body)).toEqual(['Second']);
+  });
+
+  it('refuses a coding question without test cases, whichever way it arrives', async () => {
+    const coding = seedQuestion(h.ctx, test.id, codingInput()) as CodingQuestion;
+    setStatus('published');
+    const untestable = codingInput({ title: 'No cases', testCases: [] });
+
+    const created = await create(untestable);
+    expect(created.status).toBe(409);
+    expect(created.body.error.code).toBe('not_publishable');
+    expect(created.body.error.message).toMatch(
+      /Question 2 \("No cases"\) is a coding question without test cases/,
+    );
+
+    const imported = await bulk({ mode: 'append', questions: [mcqInput(), untestable] });
+    expect(imported.status).toBe(409);
+    expect(imported.body.error.code).toBe('not_publishable');
+
+    const saved = await put(coding.id, codingInput({ testCases: [] }));
+    expect(saved.status).toBe(409);
+    expect(saved.body.error.code).toBe('not_publishable');
+
+    // Nothing of the three refused requests was stored.
+    const questions = await questionsOf(h, test.id);
+    expect(questions).toHaveLength(1);
+    expect((questions[0] as CodingQuestion).testCases).toHaveLength(2);
+  });
+
+  it('leaves drafts and closed tests alone: they are checked when they are published', async () => {
+    const only = seedMcq();
+    await create(codingInput({ testCases: [] })).expect(201);
+    setStatus('closed');
+    await create(codingInput({ title: 'Later', testCases: [] })).expect(201);
+    await remove(only.id).expect(200);
+    const publish = await h.agent.post(`/api/admin/tests/${test.id}/status`).send({ status: 'published' });
+    expect(publish.status).toBe(409);
+    expect(publish.body.error.code).toBe('not_publishable');
+  });
+});

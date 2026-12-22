@@ -9,10 +9,10 @@ import {
   replaceTestCases,
   type ParsedQuestionInput,
 } from '../../db/questions';
-import { badRequest, conflict, notFound } from '../../lib/errors';
+import { badRequest, conflict, HttpError, notFound } from '../../lib/errors';
 import { LIMITS, type ImportMode } from '../../../shared/constants';
 import type { Question, TestCaseInput } from '../../../shared/types';
-import { requireTestRow, touchTest } from './tests';
+import { publishBlockers, requireTestRow, touchTest } from './tests';
 
 function requireQuestion(db: Db, questionId: number): Question {
   const question = getQuestion(db, questionId);
@@ -29,6 +29,26 @@ function assertNoAttempts(db: Db, testId: number, blocked: string): void {
   throw conflict(
     `Candidates have already started this test, so ${blocked}. Duplicate the test to make this change, or reset its attempts first.`,
     'has_attempts',
+  );
+}
+
+/**
+ * A published test can be started at any moment, so it has to stay complete (SPEC §4: at least one question,
+ * and a test case for every coding question). Call inside the transaction, after the change: throwing rolls
+ * the change back.
+ */
+function assertStillPublishable(db: Db, testId: number): void {
+  if (requireTestRow(db, testId).status !== 'published') return;
+  const blockers = publishBlockers(db, testId);
+  if (blockers.length === 0) return;
+  const problem =
+    countQuestions(db, testId) === 0
+      ? 'This is its only question, and a published test needs at least one.'
+      : blockers[0]!;
+  throw new HttpError(
+    'not_publishable',
+    `This test is published, so it has to stay ready to take. ${problem} Move the test back to draft first if you want to make this change.`,
+    { blockers },
   );
 }
 
@@ -97,6 +117,7 @@ export function createQuestion(
     assertRoomFor(countQuestions(ctx.db, testId), 1);
     const position = nextQuestionPosition(ctx.db, testId);
     const id = insertQuestion(ctx.db, testId, position, withKnownOptionIds(input, NO_OPTION_IDS), now);
+    assertStillPublishable(ctx.db, testId);
     touchTest(ctx.db, testId, now);
     audit(ctx.db, now, adminId, 'question.create', 'question', id, { testId, type: input.type });
     return requireQuestion(ctx.db, id);
@@ -122,6 +143,7 @@ export function bulkCreateQuestions(
     inputs.forEach((input, index) =>
       insertQuestion(ctx.db, testId, first + index, withKnownOptionIds(input, NO_OPTION_IDS), now),
     );
+    assertStillPublishable(ctx.db, testId);
     touchTest(ctx.db, testId, now);
     audit(ctx.db, now, adminId, 'question.bulk_create', 'test', testId, {
       mode,
@@ -206,6 +228,7 @@ export function updateQuestion(
     // Stored grading results refer to test cases by id, so correcting a typo in the statement must not
     // give unchanged test cases new ids.
     if (!sameTestCases(stored, testCases)) replaceTestCases(ctx.db, questionId, testCases);
+    assertStillPublishable(ctx.db, stored.testId);
     touchTest(ctx.db, stored.testId, now);
     audit(ctx.db, now, adminId, 'question.update', 'question', questionId, {
       testId: stored.testId,
@@ -221,6 +244,7 @@ export function deleteQuestion(ctx: AppContext, adminId: number, questionId: num
     const { testId, type, title } = requireQuestion(ctx.db, questionId);
     assertNoAttempts(ctx.db, testId, 'questions cannot be deleted');
     ctx.db.prepare('DELETE FROM questions WHERE id = ?').run(questionId);
+    assertStillPublishable(ctx.db, testId);
     writePositions(ctx.db, orderedQuestionIds(ctx.db, testId));
     touchTest(ctx.db, testId, now);
     audit(ctx.db, now, adminId, 'question.delete', 'question', questionId, { testId, type, title });

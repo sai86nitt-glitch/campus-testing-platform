@@ -68,6 +68,7 @@ export const LIMITS = {
   maxWordLimit: 5_000,
   codeMaxBytes: 64 * 1024,
   maxTestCases: 30,
+  maxTestCaseWeight: 1_000,
   testCaseInputMaxChars: 200_000,
   testCaseOutputMaxChars: 200_000,
   minDurationMinutes: 1,

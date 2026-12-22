@@ -244,7 +244,7 @@ export const testCaseInputSchema = z.object({
   input: rawText(LIMITS.testCaseInputMaxChars),
   expectedOutput: rawText(LIMITS.testCaseOutputMaxChars),
   isSample: z.boolean(),
-  weight: z.number().positive().max(1000).optional(),
+  weight: z.number().positive().max(LIMITS.maxTestCaseWeight).optional(),
 });
 
 export const timeLimitMsSchema = z.number().int().min(PYTHON.minTimeLimitMs).max(PYTHON.maxTimeLimitMs);

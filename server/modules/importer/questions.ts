@@ -484,9 +484,6 @@ function readCodingRow(table: Table, r: RowReader, entries: Map<string, CodingEn
   });
 }
 
-/** As in testCaseInputSchema (shared/schemas.ts), which has no named constant for it. */
-const MAX_WEIGHT = 1000;
-
 const VISIBILITY_WORDS: Record<string, 'sample' | 'hidden'> = {
   sample: 'sample',
   public: 'sample',
@@ -537,7 +534,7 @@ function readTestCaseRow(table: Table, r: RowReader, entries: Map<string, Coding
     );
   }
   const visibility = r.choice('visibility', VISIBILITY_WORDS);
-  const weight = r.number('weight', { above: 0, max: MAX_WEIGHT }) ?? 1;
+  const weight = r.number('weight', { above: 0, max: LIMITS.maxTestCaseWeight }) ?? 1;
   if (!entry) return;
   if (r.failed) {
     entry.rejection ??= `row ${r.rowNumber} of the sheet "${table.sheet}" has an error`;
