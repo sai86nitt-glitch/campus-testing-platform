@@ -28,7 +28,8 @@ function decodeFileName(raw: string): string {
 /** Looks at the first bytes: .xlsx files are ZIP archives; anything that is valid text is treated as CSV. */
 export function detectFileKind(name: string, data: Buffer): 'xlsx' | 'csv' {
   if (data.length === 0) throw badRequest('The uploaded file is empty.');
-  if (data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04) return 'xlsx';
+  if (data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04)
+    return 'xlsx';
   if (data.length >= 8 && data.readUInt32BE(0) === 0xd0cf11e0) {
     throw new HttpError(
       'unsupported_file',
@@ -36,7 +37,9 @@ export function detectFileKind(name: string, data: Buffer): 'xlsx' | 'csv' {
     );
   }
   const sample = data.subarray(0, Math.min(data.length, 8192));
-  const isUtf16 = sample.length >= 2 && ((sample[0] === 0xff && sample[1] === 0xfe) || (sample[0] === 0xfe && sample[1] === 0xff));
+  const isUtf16 =
+    sample.length >= 2 &&
+    ((sample[0] === 0xff && sample[1] === 0xfe) || (sample[0] === 0xfe && sample[1] === 0xff));
   if (!isUtf16 && sample.includes(0)) {
     throw new HttpError('unsupported_file', `"${name}" is not an Excel workbook (.xlsx) or a CSV file.`);
   }

@@ -16,7 +16,12 @@ import { notFound } from '../../lib/errors';
 import { fileSlug, sendDownload, XLSX_MIME } from '../../lib/http';
 import { idParam } from '../../lib/validate';
 import type { CandidateAttemptState } from '../../../shared/types';
-import { buildCandidateLinksExport, buildCandidateTemplate, parseCandidateFile, type CandidateLinkRow } from './candidates';
+import {
+  buildCandidateLinksExport,
+  buildCandidateTemplate,
+  parseCandidateFile,
+  type CandidateLinkRow,
+} from './candidates';
 import { buildQuestionsExport, buildQuestionTemplate, parseQuestionFile } from './questions';
 import { singleFileUpload, uploadedFile } from './upload';
 
@@ -50,10 +55,14 @@ export function createImporterRouter(ctx: AppContext): Router {
 
   router.post('/tests/:id/candidates/import/preview', singleFileUpload, async (req, res) => {
     const test = requireTest(req.params.id);
-    const existing = ctx.db.prepare('SELECT lower(email) AS email FROM candidates WHERE test_id = ?').all(test.id) as {
+    const existing = ctx.db
+      .prepare('SELECT lower(email) AS email FROM candidates WHERE test_id = ?')
+      .all(test.id) as {
       email: string;
     }[];
-    res.json(await parseCandidateFile(uploadedFile(req), { existingEmails: new Set(existing.map((r) => r.email)) }));
+    res.json(
+      await parseCandidateFile(uploadedFile(req), { existingEmails: new Set(existing.map((r) => r.email)) }),
+    );
   });
 
   router.get('/tests/:id/candidates/export.xlsx', async (req, res) => {
