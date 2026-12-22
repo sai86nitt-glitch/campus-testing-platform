@@ -16,7 +16,7 @@ the test's **Settings** tab:
 | Section | What you decide |
 |---|---|
 | Basics | Title, description, instructions (Markdown, shown before the start), duration, pass mark |
-| Access | *Open link* (anyone with the link registers themselves, optionally with an access code) or *invited candidates only*; the first and the last moment a candidate may start |
+| Access | *Open link* (anyone with the link registers themselves, optionally with an access code) or *Invite-only*; the first and the last moment a candidate may start |
 | Registration form | Whether roll number, college, branch and phone are asked, and which are required |
 | Question order | Shuffle questions and/or answer options per candidate |
 | Proctoring | The rules below, and the violation limit |
@@ -62,9 +62,10 @@ workbook format back, so a paper can be edited in Excel or moved to another test
 - **Open link** (default). The **Overview** tab shows one share link. Send it to the college; each student
   registers with name and email (plus the fields you asked for) and gets a personal page. Set an
   **access code** and announce it in the room if the link might travel further than intended.
-- **Invited candidates only.** In the **Candidates** tab add students one by one or **upload a list**
-  (Excel or CSV with name, email and the optional fields). Every candidate gets a **personal link**, which
-  you can copy or export and send through your own mail merge. The platform does not send email.
+- **Invite-only.** In the **Candidates** tab add students one by one (**Add candidate**) or all at once
+  (**Bulk upload**: an Excel or CSV list with name, email and the optional fields). Every candidate gets a
+  **personal link**. **Export links** downloads them as a spreadsheet for your own mail merge; the platform
+  does not send email.
 
 A personal link is that candidate's key to the test: whoever has it can take the test in their name.
 
@@ -84,9 +85,9 @@ What candidates meet (see also the [candidate guide](candidate-guide.md)):
 
 | Rule (Settings → Proctoring) | What happens |
 |---|---|
-| Detect leaving the test | Switching to another tab, window or application is recorded as a violation, with the time away |
+| Record leaving the test | Switching to another tab, window or application is recorded as a violation, with the time away |
 | Require fullscreen | The test runs in fullscreen; leaving it hides the questions and is a violation |
-| Block extra screens | A second monitor or projector stops the start and hides the test while it is connected (needs HTTPS and Chrome or Edge) |
+| Allow one screen only | A second monitor or projector stops the start and hides the test while it is connected (needs HTTPS and Chrome or Edge) |
 | Block copy and paste | Copying out of the test, pasting into it, right-click, drag and drop, printing and common shortcuts are blocked and recorded |
 | Computers only | Phones and tablets are refused |
 | Violation limit | After this many violations the test is submitted automatically (0 = never) |
@@ -152,7 +153,7 @@ in the room, a virtual machine or remote-control software, and it takes no photo
 A display that mirrors the laptop screen (a projector in "duplicate" mode) looks like a single screen to the
 browser and is not detected.
 
-With **Block extra screens** on, the test starts only in Chrome or Edge on a page served over HTTPS, because
+With **Allow one screen only** on, the test starts only in Chrome or Edge on a page served over HTTPS, because
 no other browser tells a web page about a second screen; the system check says so before the start. If your
 candidates must use Firefox or Safari, switch that rule off for the test.
 

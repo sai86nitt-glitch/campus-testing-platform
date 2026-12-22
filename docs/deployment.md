@@ -7,7 +7,7 @@ SQLite database file. One small server is enough for a campus drive.
 
 - A Linux server (or VM) with **2 CPU cores and 2 GB of memory** or more, reachable by your candidates.
 - A **domain name with HTTPS**. Without HTTPS, browsers do not tell the page about a second screen, and the
-  *Block extra screens* rule refuses to start the test.
+  *Allow one screen only* rule refuses to start the test.
 - Docker with the Compose plugin — or Node.js 22 if you prefer to run it directly.
 
 ## Start with Docker

@@ -194,7 +194,8 @@ async function writeSummary({ input, book, entries, date, dateHeader }: Context)
       tone: (e) => (e.submitted ? undefined : 'muted'),
     },
     { header: 'Score', width: 10, format: 'score', value: whenSubmitted((a) => a.score) },
-    { header: 'Max score', width: 11, format: 'score', value: whenStarted((a) => a.maxScore) },
+    // The maximum is fixed when the attempt is scored; until then it is 0, which would read as "out of 0".
+    { header: 'Max score', width: 11, format: 'score', value: whenSubmitted((a) => a.maxScore) },
     {
       header: 'Percent',
       width: 11,
