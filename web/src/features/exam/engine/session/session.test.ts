@@ -548,8 +548,8 @@ describe('clock', () => {
       type: 'subjective',
       text: 'typed in the last second',
     });
-    // The server files a submit request under "candidate"; the candidate is told what really happened.
-    expect(h.snap().ended).toMatchObject({ reason: 'candidate', answeredCount: 1, questionCount: 4 });
+    // A submit that reaches the server at the deadline is recorded as "time ran out", for both sides.
+    expect(h.snap().ended).toMatchObject({ reason: 'time_expired', answeredCount: 1, questionCount: 4 });
     expect(h.snap().ended!.message).toContain('Time is up');
   });
 

@@ -813,6 +813,20 @@ describe('context menu and shortcuts', () => {
     });
   });
 
+  it('printing and PrintScreen are print attempts where copying is blocked', () => {
+    const { adapter, proctor, records } = setup({ blockCopyPaste: true });
+    proctor.start();
+    expect(adapter.key('p', { code: 'KeyP', ctrlKey: true }).defaultPrevented).toBe(true);
+    adapter.emit('window', 'keyup', { key: 'PrintScreen', code: 'PrintScreen' });
+    // Another blocked shortcut stays a note.
+    adapter.key('s', { code: 'KeyS', ctrlKey: true });
+    expect(records.map(({ event, info }) => [event.type, event.meta?.combo, info.severity])).toEqual([
+      ['print_attempt', 'Mod+P', 'warning'],
+      ['print_attempt', 'PrintScreen', 'warning'],
+      ['shortcut_blocked', 'Mod+S', PROCTOR_EVENTS.shortcut_blocked.severity],
+    ]);
+  });
+
   it('comboOf goes by the physical key for letters and keeps the other modifier distinct', () => {
     const base = { preventDefault() {}, stopPropagation() {} };
     expect(comboOf({ ...base, key: 'π', code: 'KeyP', ctrlKey: true }, false)).toBe('Mod+P');
@@ -1008,6 +1022,7 @@ describe('rules that are switched off', () => {
     const { adapter, proctor, events } = setup(ALL_ON);
     proctor.start();
     const { prevented } = provokeEverything(adapter);
+    adapter.key('p', { code: 'KeyP', ctrlKey: true });
     expect(Object.values(prevented)).toEqual(new Array(7).fill(true));
     const types = new Set(events().map((event) => event.type));
     for (const type of Object.keys(EVENT_RULE) as ProctorEventType[]) {
@@ -1021,6 +1036,7 @@ describe('rules that are switched off', () => {
     const { adapter, proctor, events, states } = setup({ ...ALL_ON, [rule]: false });
     proctor.start();
     const { prevented } = provokeEverything(adapter);
+    adapter.key('p', { code: 'KeyP', ctrlKey: true });
     const seen = new Set(events().map((event) => event.type));
     for (const [type, owner] of Object.entries(EVENT_RULE) as Array<[ProctorEventType, string]>) {
       if (owner === rule) expect(seen, type).not.toContain(type);
@@ -1061,5 +1077,67 @@ describe('rules that are switched off', () => {
       expect(info.severity).toBe(PROCTOR_EVENTS[event.type].severity);
       expect(JSON.stringify(event.meta ?? {}).length).toBeLessThan(500);
     }
+  });
+});
+
+describe('offline and stalled page (information only)', () => {
+  it('records one offline episode with its duration, whatever the rules are', () => {
+    const { adapter, proctor, records } = setup(ALL_OFF);
+    proctor.start();
+    adapter.advance(5_000);
+    adapter.setOnline(false);
+    adapter.advance(42_000);
+    adapter.setOnline(true);
+    expect(
+      records.map(({ event, info }) => [event.type, event.durationMs, info.final, info.severity]),
+    ).toEqual([
+      ['network_offline', null, false, 'info'],
+      ['network_offline', 42_000, true, 'info'],
+    ]);
+    expect(records[0]!.event.id).toBe(records[1]!.event.id);
+  });
+
+  it('closes an open offline episode when the test stops', () => {
+    const { adapter, proctor, finals } = setup(ALL_OFF);
+    proctor.start();
+    adapter.setOnline(false);
+    adapter.advance(3_000);
+    proctor.stop();
+    expect(finals().map((event) => [event.type, event.durationMs])).toEqual([['network_offline', 3_000]]);
+  });
+
+  it('reports a visible page that did not run for a while, once, with the length of the gap', () => {
+    const { adapter, proctor, records } = setup(ALL_OFF);
+    proctor.start();
+    adapter.advance(10_000);
+    expect(records).toEqual([]);
+    const before = adapter.wallNow();
+    // The laptop sleeps for five minutes: no timer runs, then the page continues.
+    adapter.jump(300_000);
+    adapter.advance(PROCTOR_TUNING.stallPollMs);
+    expect(records).toHaveLength(1);
+    const { event, info } = records[0]!;
+    expect(event.type).toBe('page_stalled');
+    expect(info).toMatchObject({ final: true, severity: 'info' });
+    expect(event.durationMs).toBeGreaterThanOrEqual(300_000);
+    expect(event.durationMs).toBeLessThanOrEqual(300_000 + 2 * PROCTOR_TUNING.stallPollMs);
+    expect(Math.abs(event.clientTime - before)).toBeLessThanOrEqual(PROCTOR_TUNING.stallPollMs);
+    adapter.advance(60_000);
+    expect(records).toHaveLength(1);
+  });
+
+  it('does not call a hidden page stalled: browsers slow its timers down', () => {
+    const { adapter, proctor, events } = setup(ALL_OFF);
+    proctor.start();
+    adapter.advance(10_000);
+    adapter.hide();
+    adapter.jump(120_000);
+    adapter.show();
+    adapter.advance(10_000);
+    expect(events().map((event) => event.type)).not.toContain('page_stalled');
+    // Short hiccups of a busy page are not stalls either.
+    adapter.jump(PROCTOR_TUNING.stallMinMs - PROCTOR_TUNING.stallPollMs - 1);
+    adapter.advance(10_000);
+    expect(events().map((event) => event.type)).not.toContain('page_stalled');
   });
 });

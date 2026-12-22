@@ -35,6 +35,40 @@ function timeZone(): string {
   }
 }
 
+/** Not under the `ctp:exam:` prefix of the answer backups, which are cleared attempt by attempt. */
+export const BROWSER_ID_KEY = 'ctp:browser-id';
+const BROWSER_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
+function randomId(win: Window): string {
+  const bytes = new Uint8Array(16);
+  const source = (win as unknown as { crypto?: Crypto }).crypto ?? globalThis.crypto;
+  if (typeof source?.getRandomValues === 'function') source.getRandomValues(bytes);
+  // Not a secret, only a label: Math.random is good enough where there is no crypto (plain-http pages).
+  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * A random label this browser profile keeps in localStorage, so that the server can tell "the same browser
+ * came back" from "another browser or device took the test over". It says nothing about the person or the
+ * machine, and a private window or cleared site data gets a new one.
+ *
+ * Undefined when the page cannot keep it: a label that changes on every load would make every reload look
+ * like another browser, and no label at all is the honest answer.
+ */
+export function browserId(win: Window = window): string | undefined {
+  try {
+    const storage = win.localStorage;
+    const stored = storage.getItem(BROWSER_ID_KEY);
+    if (stored !== null && BROWSER_ID_PATTERN.test(stored)) return stored;
+    const created = randomId(win);
+    storage.setItem(BROWSER_ID_KEY, created);
+    return storage.getItem(BROWSER_ID_KEY) === created ? created : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Every field of ClientInfo, clamped to what the server's schema accepts. */
 export function collectClientInfo(win: Window = window): ClientInfo {
   const { navigator: nav, screen } = win;
@@ -59,6 +93,8 @@ export function collectClientInfo(win: Window = window): ClientInfo {
   const hoverNone = mediaMatches(win, '(hover: none)');
   if (pointerCoarse !== undefined) info.pointerCoarse = pointerCoarse;
   if (hoverNone !== undefined) info.hoverNone = hoverNone;
+  const id = browserId(win);
+  if (id !== undefined) info.browserId = id;
   return info;
 }
 

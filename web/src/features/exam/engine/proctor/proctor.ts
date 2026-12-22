@@ -101,6 +101,13 @@ export function createProctor(options: ProctorOptions, adapter: ProctorAdapter):
   const watchMonitors = isEnabled('multiple_monitors');
   const lockEscape = requireFullscreen && (options.keyboardLock ?? 'escape') === 'escape';
 
+  /** Printing takes the paper out of the test: a violation where copying is blocked, otherwise a note. */
+  const printType: ProctorEventType = isEnabled('print_attempt') ? 'print_attempt' : 'shortcut_blocked';
+  let offlineEpisode: Episode | null = null;
+  let lastTickWall = 0;
+  let lastTickMono = 0;
+  let hiddenSinceTick = false;
+
   const clipboard = new InternalClipboard(adapter.uuid());
   const isMac = adapter.isMac();
   const shortcuts = blockedCombos(isMac);
@@ -554,13 +561,52 @@ export function createProctor(options: ProctorOptions, adapter: ProctorAdapter):
     if (combo === '' || !shortcuts.has(combo)) return;
     event.preventDefault();
     if (event.repeat) return;
-    emitInstant('shortcut_blocked', { combo, prevented: true }, combo);
+    emitInstant(combo === 'Mod+P' ? printType : 'shortcut_blocked', { combo, prevented: true }, combo);
   }
 
   function onKeyUp(event: AdapterEvent): void {
     // Windows delivers PrintScreen only as keyup, and the capture itself cannot be prevented.
     if (event.key === 'PrintScreen')
-      emitInstant('shortcut_blocked', { combo: 'PrintScreen', prevented: false }, 'PrintScreen');
+      emitInstant(printType, { combo: 'PrintScreen', prevented: false }, 'PrintScreen');
+  }
+
+  // ───────────────────────────── offline and stalled page (information only) ─────────────────────────────
+
+  function evaluateOnline(): void {
+    if (!running) return;
+    const online = adapter.isOnline();
+    if (!online && !offlineEpisode) {
+      offlineEpisode = newEpisode('network_offline');
+      confirmEpisode(offlineEpisode);
+    } else if (online && offlineEpisode) {
+      const episode = offlineEpisode;
+      offlineEpisode = null;
+      closeEpisode(episode);
+    }
+  }
+
+  /**
+   * Timers of a visible page stop only when the computer sleeps or the browser suspends the page. Hidden
+   * pages are throttled by every browser, so a gap during which the page was hidden says nothing (and is
+   * a tab switch already).
+   */
+  function evaluateStall(): void {
+    const wall = adapter.wallNow();
+    const mono = adapter.now();
+    const gapMs = Math.max(wall - lastTickWall, mono - lastTickMono);
+    const wasHidden = hiddenSinceTick || adapter.isHidden();
+    const since = { wall: lastTickWall, mono: lastTickMono };
+    lastTickWall = wall;
+    lastTickMono = mono;
+    hiddenSinceTick = adapter.isHidden();
+    if (!running || wasHidden || gapMs < PROCTOR_TUNING.stallMinMs) return;
+    const episode = newEpisode('page_stalled');
+    // The episode began when the page last ran. performance.now() may have stood still while the computer
+    // slept, so the start is placed by the longer of the two gaps.
+    episode.startWall = since.wall;
+    episode.startMono = mono - gapMs;
+    confirmEpisode(episode, false);
+    closeEpisode(episode);
   }
 
   // ───────────────────────────── second tab ─────────────────────────────
@@ -699,6 +745,16 @@ export function createProctor(options: ProctorOptions, adapter: ProctorAdapter):
       on('window', 'keydown', onKeyDown);
       on('window', 'keyup', onKeyUp);
     }
+    on('window', 'online', evaluateOnline);
+    on('window', 'offline', evaluateOnline);
+    on('document', 'visibilitychange', () => {
+      if (adapter.isHidden()) hiddenSinceTick = true;
+    });
+    lastTickWall = adapter.wallNow();
+    lastTickMono = adapter.now();
+    hiddenSinceTick = adapter.isHidden();
+    intervals.push(adapter.setInterval(evaluateStall, PROCTOR_TUNING.stallPollMs));
+    evaluateOnline();
 
     intervals.push(
       adapter.setInterval(() => {
@@ -762,11 +818,12 @@ export function createProctor(options: ProctorOptions, adapter: ProctorAdapter):
         closeEpisode(episode, 'stop');
       }
     }
-    for (const episode of [fullscreenEpisode, monitorEpisode]) {
+    for (const episode of [fullscreenEpisode, monitorEpisode, offlineEpisode]) {
       if (episode && episode.confirmed) closeEpisode(episode, 'stop');
     }
     fullscreenEpisode = null;
     monitorEpisode = null;
+    offlineEpisode = null;
     awayIncident = null;
     running = false;
     generation += 1;
