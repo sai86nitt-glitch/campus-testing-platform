@@ -6,11 +6,17 @@ import type { z } from 'zod';
 import type { AppContext } from '../../context';
 import { parseJson, tx, type Db } from '../../db';
 import { getAttemptRow, getTestRow, testSettings } from '../../db/queries';
-import type { AttemptRow } from '../../db/rows';
+import type { AttemptRow, ProctorEventRow } from '../../db/rows';
 import { HttpError } from '../../lib/errors';
 import type { FieldIssue } from '../../lib/validate';
 import { LIMITS, type QuestionType } from '../../../shared/constants';
-import { eventDef, isClientEventType, isEventEnabled } from '../../../shared/proctor';
+import {
+  canUpgradeEventType,
+  episodeClosedBy,
+  eventDef,
+  isClientEventType,
+  isEventEnabled,
+} from '../../../shared/proctor';
 import type { syncSchema } from '../../../shared/schemas';
 import type {
   AnswerResponse,
@@ -19,7 +25,7 @@ import type {
   SubmitResponse,
   SyncResponse,
 } from '../../../shared/types';
-import { finalizeAttempt } from '../lifecycle';
+import { closeOpenEpisodes, finalizeAttempt } from '../lifecycle';
 import { recordContact } from './attempts';
 
 export type SyncBody = z.output<typeof syncSchema>;
@@ -247,10 +253,47 @@ export function eventMetaJson(meta: Record<string, unknown> | null | undefined):
   return Buffer.byteLength(json, 'utf8') > LIMITS.eventMetaMaxBytes ? null : json;
 }
 
+type KnownEvent = Pick<ProctorEventRow, 'id' | 'type' | 'occurred_at' | 'duration_ms' | 'meta'>;
+
+/**
+ * What a further record of an already stored event changes. Records of one episode can arrive more than
+ * once and in any order (a request that timed out in the browser may still reach the server later), so
+ * the outcome must not depend on the order:
+ * - the type only ever moves along EVENT_TYPE_UPGRADES (a focus loss that turned out to be a tab switch);
+ * - once the end of the episode is stored, a record from before the end changes nothing;
+ * - an episode the server itself had to end (closeOpenEpisodes) can only be shortened by the browser's
+ *   own end, never extended over time in which the attempt was over or ran in another page.
+ * Returns null when the stored row stays as it is.
+ */
+export function mergeEventRecord(
+  known: KnownEvent,
+  incoming: { type: string; durationMs: number | null; meta: string | null },
+): { type: ProctorEventRow['type']; durationMs: number | null; meta: string | null } | null {
+  const type =
+    isClientEventType(incoming.type) && canUpgradeEventType(known.type, incoming.type)
+      ? incoming.type
+      : known.type;
+  let { duration_ms: durationMs, meta } = known;
+  if (incoming.durationMs === null) {
+    // A record from while the episode was running: it has nothing to add once the end is known.
+    if (known.duration_ms === null) meta = incoming.meta ?? meta;
+  } else {
+    const closedByServer =
+      known.duration_ms !== null &&
+      episodeClosedBy(parseJson<Record<string, unknown> | null>(known.meta, null)) !== null;
+    if (!closedByServer || incoming.durationMs < known.duration_ms!) {
+      durationMs = incoming.durationMs;
+      meta = incoming.meta ?? meta;
+    }
+  }
+  if (type === known.type && durationMs === known.duration_ms && meta === known.meta) return null;
+  return { type, durationMs, meta };
+}
+
 /**
  * Stores the client's events and returns the attempt's violation count afterwards. An event id the
- * attempt already knows is an update of that event (the end of an episode): only its duration and details
- * change, and it is never counted a second time.
+ * attempt already knows is a further record of that event (usually the end of an episode): see
+ * mergeEventRecord. It is never counted a second time.
  */
 function storeEvents(
   ctx: AppContext,
@@ -263,11 +306,10 @@ function storeEvents(
   if (events.length === 0) return attempt.violation_count;
   const { db } = ctx;
   const find = db.prepare(
-    'SELECT id, occurred_at FROM proctor_events WHERE attempt_id = ? AND client_event_id = ?',
+    `SELECT id, type, occurred_at, duration_ms, meta FROM proctor_events
+      WHERE attempt_id = ? AND client_event_id = ?`,
   );
-  const update = db.prepare(
-    'UPDATE proctor_events SET duration_ms = COALESCE(?, duration_ms), meta = COALESCE(?, meta) WHERE id = ?',
-  );
+  const update = db.prepare('UPDATE proctor_events SET type = ?, duration_ms = ?, meta = ? WHERE id = ?');
   const insert = db.prepare(
     `INSERT INTO proctor_events (attempt_id, type, severity, occurred_at, duration_ms, question_id, meta,
                                  client_event_id, created_at)
@@ -285,13 +327,14 @@ function storeEvents(
     // test produces no events even if a stale or modified page still reports them.
     if (!isClientEventType(event.type) || !isEventEnabled(event.type, proctoring)) continue;
 
-    const known = find.get(attempt.id, event.id) as { id: number; occurred_at: number } | undefined;
+    const known = find.get(attempt.id, event.id) as KnownEvent | undefined;
     if (known) {
-      update.run(
-        eventDuration(event.durationMs, known.occurred_at, clock.serverNow),
-        eventMetaJson(event.meta),
-        known.id,
-      );
+      const merged = mergeEventRecord(known, {
+        type: event.type,
+        durationMs: eventDuration(event.durationMs, known.occurred_at, clock.serverNow),
+        meta: eventMetaJson(event.meta),
+      });
+      if (merged) update.run(merged.type, merged.durationMs, merged.meta, known.id);
       continue;
     }
 
@@ -300,6 +343,12 @@ function storeEvents(
 
     const severity = eventDef(event.type).severity;
     const occurredAt = eventServerTime(event.clientTime, clock);
+    // A new page load of the test has reported in, so the page before it is gone: whatever episode that
+    // page left open can never be ended by it. (Its own last records, kept in the browser's backup, are
+    // sent ahead of this event and have been applied by now.)
+    if (event.type === 'page_reload') {
+      closeOpenEpisodes(ctx, attempt.id, occurredAt, 'page_reload', { startedBy: occurredAt });
+    }
     insert.run(
       attempt.id,
       event.type,
@@ -362,7 +411,9 @@ function applySync(ctx: AppContext, attempt: AttemptRow, body: SyncBody, ip: str
   // SPEC §7: checked on every sync, not only when this request added a violation, so the limit that is
   // configured now is the one that applies.
   if (proctoring.maxViolations > 0 && violationCount >= proctoring.maxViolations) {
-    finalizeAttempt(ctx, attempt.id, 'violation_limit');
+    // A violation that arrives with the final flush after the deadline still ends the attempt for that
+    // reason, but no attempt lasts longer than its time.
+    finalizeAttempt(ctx, attempt.id, 'violation_limit', Math.min(now, attempt.deadline_at));
   }
   return { ackedSeqs, ackedEventIds: eventIds(body) };
 }
@@ -401,6 +452,10 @@ export function syncAttempt(
  * POST /attempt/submit. The request carries the candidate's last changes: they are stored like a sync and
  * then the attempt is submitted. When the attempt has already ended (time, violation limit, an admin, or
  * an earlier submit whose answer was lost on the way) the stored outcome is reported again.
+ *
+ * A submit that arrives at or after the deadline (the page submits by itself at zero, and the grace
+ * period lets that last request in) is the time running out, not the candidate's decision: it is
+ * recorded as time_expired at the deadline, exactly as the sweeper would have recorded it.
  */
 export function submitAttempt(
   ctx: AppContext,
@@ -413,7 +468,11 @@ export function submitAttempt(
     if (attempt.status === 'in_progress') {
       acks = applySync(ctx, attempt, body, ip);
       // No effect when the violation limit has just ended the attempt: that reason stands.
-      finalizeAttempt(ctx, attempt.id, 'candidate');
+      if (ctx.now() >= attempt.deadline_at) {
+        finalizeAttempt(ctx, attempt.id, 'time_expired', attempt.deadline_at);
+      } else {
+        finalizeAttempt(ctx, attempt.id, 'candidate');
+      }
     }
     const response = syncResponse(ctx, attempt.id, acks);
     const final = getAttemptRow(ctx.db, attempt.id)!;

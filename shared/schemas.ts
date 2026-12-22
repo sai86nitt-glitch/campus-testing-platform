@@ -314,6 +314,12 @@ export const clientInfoSchema = z.object({
   uaMobile: z.boolean().nullable().optional(),
   pointerCoarse: z.boolean().optional(),
   hoverNone: z.boolean().optional(),
+  browserId: z
+    .string()
+    .min(8)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
 });
 
 export const startSchema = z.object({ clientInfo: clientInfoSchema });

@@ -1,7 +1,12 @@
 /** Self-registration through the share link of an open test (SPEC §3). */
 import type { AppContext } from '../../context';
 import { tx } from '../../db';
-import { getAttemptRowByCandidate, getTestRowByShareToken, testSettings } from '../../db/queries';
+import {
+  getAttemptRowByCandidate,
+  getTestRowByShareToken,
+  questionCounts,
+  testSettings,
+} from '../../db/queries';
 import type { CandidateRow } from '../../db/rows';
 import { randomToken, safeEqual } from '../../lib/crypto';
 import { HttpError } from '../../lib/errors';
@@ -9,7 +14,7 @@ import { parse, type FieldIssue } from '../../lib/validate';
 import { CANDIDATE_FIELD_LABELS, CANDIDATE_OPTIONAL_FIELDS } from '../../../shared/constants';
 import { registerSchema } from '../../../shared/schemas';
 import type { CandidateFieldSettings } from '../../../shared/types';
-import { requiredAccessCode, testAvailability, testNotAvailable } from './availability';
+import { requiredAccessCode, testAvailability, unavailableError } from './availability';
 
 /** Same entropy as the invite tokens the admin console creates (16 random bytes, URL-safe). */
 const INVITE_TOKEN_BYTES = 16;
@@ -70,9 +75,10 @@ export function registerCandidate(ctx: AppContext, shareToken: string, rawBody: 
   }
   // Registering ahead of the window is fine (students sign up before the test opens); it is refused only
   // when the test can no longer, or cannot yet, be taken at all.
-  const availability = testAvailability(test, ctx.now());
+  const questionCount = questionCounts(db, test.id).total;
+  const availability = testAvailability(test, ctx.now(), questionCount);
   if (!availability.open && availability.reason !== 'not_started_yet') {
-    throw testNotAvailable(availability.reason);
+    throw unavailableError(test, availability.reason, questionCount);
   }
 
   const body = parse(registerSchema, rawBody);

@@ -96,8 +96,9 @@ export async function startExam(inviteToken: string, win: Window = window): Prom
   const handoff: ExamHandoff = {
     attemptToken: response.attemptToken,
     exam,
-    // A new attempt starts at the server time of this very response.
-    resumed: exam.serverNow - exam.startedAt > 1_000,
+    // The server says which it was. One that does not (an older build) started a new attempt at the server
+    // time of this very response.
+    resumed: response.resumed ?? exam.serverNow - exam.startedAt > 1_000,
     receivedAt: clocks(win),
   };
   saveAttemptToken(inviteToken, handoff.attemptToken, win);

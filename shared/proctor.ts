@@ -73,6 +73,14 @@ export const PROCTOR_EVENTS = {
     description: 'Tried to drag content into or out of the test.',
     episode: false,
   },
+  print_attempt: {
+    severity: 'warning',
+    source: 'client',
+    label: 'Print or screenshot key',
+    description:
+      'Pressed the print shortcut (blocked) or the Print Screen key (a page cannot block or confirm a screenshot).',
+    episode: false,
+  },
   context_menu_blocked: {
     severity: 'info',
     source: 'client',
@@ -101,6 +109,22 @@ export const PROCTOR_EVENTS = {
     description: 'The exam page was reloaded or reopened.',
     episode: false,
   },
+  network_offline: {
+    severity: 'info',
+    source: 'client',
+    label: 'Computer went offline',
+    description:
+      "The candidate's browser reported that the computer had no network connection. The test keeps running and answers are sent when the connection returns.",
+    episode: true,
+  },
+  page_stalled: {
+    severity: 'info',
+    source: 'client',
+    label: 'Test page stopped running',
+    description:
+      'The test page was open and visible but did not run for a while: the computer slept, the browser was suspended, or the page was paused.',
+    episode: true,
+  },
   connection_lost: {
     severity: 'warning',
     source: 'server',
@@ -115,11 +139,20 @@ export const PROCTOR_EVENTS = {
     description: 'The test was resumed elsewhere while the previous session was still active.',
     episode: false,
   },
+  session_moved: {
+    severity: 'warning',
+    source: 'server',
+    label: 'Continued in another browser or device',
+    description:
+      'The test was resumed in a different browser or on a different device after the previous session had gone quiet.',
+    episode: false,
+  },
   session_resumed: {
     severity: 'info',
     source: 'server',
     label: 'Session resumed',
-    description: 'The test was resumed after the previous session had gone quiet.',
+    description:
+      'The test was opened again in the same browser, or after the previous session had gone quiet.',
     episode: false,
   },
   ip_changed: {
@@ -205,9 +238,49 @@ export const EVENT_RULE: Partial<Record<ProctorEventType, keyof Omit<ProctoringS
     cut_blocked: 'blockCopyPaste',
     drop_blocked: 'blockCopyPaste',
     context_menu_blocked: 'blockCopyPaste',
+    // Printing or capturing the paper takes it out of the test, like copying. With the rule off the keys are
+    // still cancelled and noted as shortcut_blocked.
+    print_attempt: 'blockCopyPaste',
   };
 
 export function isEventEnabled(type: ProctorEventType, proctoring: ProctoringSettings): boolean {
   const rule = EVENT_RULE[type];
   return rule ? proctoring[rule] : true;
+}
+
+/**
+ * The only ways a later record of an episode may change the type of the stored event. An episode is sent when
+ * it starts and again when more is known: a focus loss during which the page was hidden at some point IS a
+ * tab switch (SPEC §7). Never the other way round, so a delayed older record cannot undo it. Both sides of
+ * an entry must have the same severity and the same rule, because the violation was counted once already.
+ */
+export const EVENT_TYPE_UPGRADES: Partial<Record<ProctorEventType, readonly ProctorEventType[]>> = {
+  focus_lost: ['tab_switch'],
+};
+
+export function canUpgradeEventType(from: ProctorEventType, to: ProctorEventType): boolean {
+  return EVENT_TYPE_UPGRADES[from]?.includes(to) ?? false;
+}
+
+/** Client episode types: stored when they start (duration unknown) and completed when they end. */
+export const CLIENT_EPISODE_TYPES = PROCTOR_EVENT_TYPES.filter(
+  (t) => PROCTOR_EVENTS[t].source === 'client' && PROCTOR_EVENTS[t].episode,
+) as ProctorEventType[];
+
+/**
+ * Why the SERVER ended an episode that the candidate's browser had left open (stored in the event's
+ * `meta.closedBy`). The duration then runs up to that moment, so time during which the test was over or
+ * was running in another page is never counted as time away:
+ * - attempt_end: the attempt was submitted (by anyone) while the episode was open: "did not return".
+ * - new_session: the test was started again through the personal link; the page that reported the episode
+ *   can no longer report its end.
+ * - page_reload: a new page load of the test reported in; the page that reported the episode is gone.
+ */
+export const EPISODE_CLOSED_BY = ['attempt_end', 'new_session', 'page_reload'] as const;
+export type EpisodeClosedBy = (typeof EPISODE_CLOSED_BY)[number];
+
+/** `meta.closedBy` of an event when the server ended its episode, else null. */
+export function episodeClosedBy(meta: Record<string, unknown> | null | undefined): EpisodeClosedBy | null {
+  const value = meta?.closedBy;
+  return (EPISODE_CLOSED_BY as readonly unknown[]).includes(value) ? (value as EpisodeClosedBy) : null;
 }

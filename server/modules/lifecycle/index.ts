@@ -4,12 +4,17 @@
  * and the deadline sweeper.
  */
 import type { AppContext } from '../../context';
-import { tx } from '../../db';
+import { parseJson, tx } from '../../db';
 import { getAttemptRow } from '../../db/queries';
-import type { AttemptRow } from '../../db/rows';
+import type { AttemptRow, ProctorEventRow } from '../../db/rows';
 import { errorFields } from '../../lib/logger';
 import { EXAM, type SubmitReason } from '../../../shared/constants';
-import { eventDef, type ProctorEventType } from '../../../shared/proctor';
+import {
+  CLIENT_EPISODE_TYPES,
+  eventDef,
+  type EpisodeClosedBy,
+  type ProctorEventType,
+} from '../../../shared/proctor';
 import { gradeAttemptOnSubmit } from '../grading';
 
 export interface ServerEventOptions {
@@ -51,11 +56,55 @@ export function recordServerEvent(
     );
 }
 
+export interface CloseEpisodesOptions {
+  /** Only episodes that began at or before this time (default: all open ones). */
+  startedBy?: number;
+}
+
+/**
+ * Ends every episode of the attempt that the candidate's browser reported as begun and never as ended
+ * (left the test, left fullscreen, extra display, offline): the duration becomes the time up to `at` and
+ * `meta.closedBy` says who ended it. Without this an episode whose page is gone — the tab crashed, the
+ * test was opened elsewhere, the attempt was submitted while the candidate was away — would stay open
+ * for ever and be counted as time away up to whenever somebody looks at the results.
+ *
+ * The browser's own end of the episode, if it still arrives, may only shorten it (see the exam module's
+ * storeEvents). Returns how many episodes were closed. Call inside a transaction.
+ */
+export function closeOpenEpisodes(
+  ctx: AppContext,
+  attemptId: number,
+  at: number,
+  closedBy: EpisodeClosedBy,
+  options: CloseEpisodesOptions = {},
+): number {
+  const open = ctx.db
+    .prepare(
+      `SELECT id, occurred_at, meta FROM proctor_events
+        WHERE attempt_id = ? AND duration_ms IS NULL AND occurred_at <= ?
+          AND type IN (SELECT value FROM json_each(?))`,
+    )
+    .all(
+      attemptId,
+      options.startedBy ?? Number.MAX_SAFE_INTEGER,
+      JSON.stringify(CLIENT_EPISODE_TYPES),
+    ) as Pick<ProctorEventRow, 'id' | 'occurred_at' | 'meta'>[];
+  const close = ctx.db.prepare('UPDATE proctor_events SET duration_ms = ?, meta = ? WHERE id = ?');
+  for (const event of open) {
+    const stored = parseJson<unknown>(event.meta, null);
+    const meta = stored !== null && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    close.run(Math.max(0, at - event.occurred_at), JSON.stringify({ ...meta, closedBy }), event.id);
+  }
+  return open.length;
+}
+
 /**
  * Ends an in-progress attempt: status → submitted, submit_reason, submitted_at (default ctx.now()),
  * a `submitted` timeline event, then scoring via gradeAttemptOnSubmit — all in one transaction — and
- * finally ctx.kickGrader(). Idempotent: returns false (and changes nothing) when the attempt does not
- * exist or is already submitted. Safe to call inside an outer transaction.
+ * finally ctx.kickGrader(). Episodes the browser left open end with the attempt (closeOpenEpisodes), so
+ * the totals of a submitted attempt never change again, also not when it is reopened later.
+ * Idempotent: returns false (and changes nothing) when the attempt does not exist or is already
+ * submitted. Safe to call inside an outer transaction.
  */
 export function finalizeAttempt(
   ctx: AppContext,
@@ -80,6 +129,7 @@ export function finalizeAttempt(
       });
     }
 
+    closeOpenEpisodes(ctx, attemptId, at, 'attempt_end');
     ctx.db
       .prepare("UPDATE attempts SET status = 'submitted', submit_reason = ?, submitted_at = ? WHERE id = ?")
       .run(reason, at, attemptId);

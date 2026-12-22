@@ -7,7 +7,7 @@ import {
   type SubmitReason,
 } from '../../../shared/constants';
 import { optionLetter } from '../../../shared/format';
-import { eventDef, type ProctorEventType, type Severity } from '../../../shared/proctor';
+import { episodeClosedBy, eventDef, type ProctorEventType, type Severity } from '../../../shared/proctor';
 import type {
   AnswerResponse,
   AnswerReview,
@@ -147,6 +147,39 @@ const NEVER_ENDED: Partial<Record<ProctorEventType, { submitted: string; ongoing
     submitted: 'The connection did not come back.',
     ongoing: 'The connection had not come back when this report was generated.',
   },
+  network_offline: {
+    submitted: 'The computer was still offline when the test ended.',
+    ongoing: 'The computer was still offline when this report was generated.',
+  },
+};
+
+const DID_NOT_RETURN = {
+  submitted: 'The candidate did not return before the test ended.',
+  ongoing: 'The candidate had not returned when this report was generated.',
+};
+
+/**
+ * An episode the candidate's browser never reported the end of. The server ends it itself when the attempt
+ * is submitted or when the test is loaded again (meta.closedBy); the duration then runs up to that moment.
+ */
+function unfinishedEpisodeText(event: ProctorEvent, submitted: boolean): string | null {
+  const closedBy = episodeClosedBy(event.meta);
+  if (closedBy === 'attempt_end') return (NEVER_ENDED[event.type] ?? DID_NOT_RETURN).submitted;
+  if (closedBy === 'new_session') {
+    return 'Its end was never reported: the time is counted until the test was opened again through the personal link.';
+  }
+  if (closedBy === 'page_reload') {
+    return 'Its end was never reported: the time is counted until the test page was loaded again.';
+  }
+  if (event.durationMs !== null) return null;
+  const words = NEVER_ENDED[event.type] ?? DID_NOT_RETURN;
+  return submitted ? words.submitted : words.ongoing;
+}
+
+const BROWSER_MATCH: Record<string, string> = {
+  same: 'The same browser as before.',
+  different: 'A different browser or device than before.',
+  unknown: 'The browser sent no identifier, so it is not known whether it was the same one.',
 };
 
 /**
@@ -168,12 +201,9 @@ export function eventDetails(event: ProctorEvent, submitted: boolean): string {
   const by = text('by') ? ` by ${text('by')}` : '';
   const parts: string[] = [];
 
-  if (definition.episode && event.durationMs === null) {
-    const words = NEVER_ENDED[event.type] ?? {
-      submitted: 'The candidate did not return before the test ended.',
-      ongoing: 'The candidate had not returned when this report was generated.',
-    };
-    parts.push(submitted ? words.submitted : words.ongoing);
+  if (definition.episode) {
+    const unfinished = unfinishedEpisodeText(event, submitted);
+    if (unfinished) parts.push(unfinished);
   }
   switch (event.type) {
     case 'paste_blocked':
@@ -183,6 +213,18 @@ export function eventDetails(event: ProctorEvent, submitted: boolean): string {
       if (amount('length')) parts.push(`Length of the text: ${count(amount('length'), 'character')}.`);
       if (amount('files')) parts.push(`Contained ${count(amount('files'), 'file')}.`);
       break;
+    case 'tab_switch':
+      // Sent by the browser when an episode that began as a focus loss turned out to hide the page.
+      if (meta.pageHidden === true) parts.push('It began as a loss of focus; the page was then hidden.');
+      break;
+    case 'session_resumed':
+    case 'session_takeover':
+    case 'session_moved': {
+      const browser = text('browser');
+      if (Object.hasOwn(BROWSER_MATCH, browser)) parts.push(BROWSER_MATCH[browser]!);
+      break;
+    }
+    case 'print_attempt':
     case 'shortcut_blocked': {
       const keys = text('combo') || text('key');
       if (keys) parts.push(`Keys: ${keys}.`);

@@ -76,6 +76,11 @@ export const SESSION_TUNING = {
   clockJumpMs: 2_000,
   /** An event the server leaves unacknowledged this often is dropped (rule off, or the per-attempt cap). */
   unackedEventSends: 3,
+  /**
+   * When this page's clock reaches zero but the server's still shows more than this, the page's clock was
+   * wrong and the candidate gets the time back. A smaller difference is waited out before the submit.
+   */
+  expiryMarginMs: 1_000,
 } as const;
 
 /** The schema's upper bound for a time total. */
@@ -206,6 +211,13 @@ export function createExamSession(options: ExamSessionOptions): ExamSession {
    * extends the time in the very last seconds; a submit must not go out on a deadline that has just moved.
    */
   let unconfirmedExpiry: number | null = null;
+  /**
+   * The automatic submit is not sent before this moment (adapter.now()). The server records a submit that
+   * arrives before the deadline as the candidate's own decision, and this page's clock can be a little ahead
+   * of the server's (by up to half a round trip), so the submit waits until the server's clock has certainly
+   * reached the deadline.
+   */
+  let submitNotBefore = 0;
   let submitAttempts = 0;
 
   let counting = false;
@@ -522,8 +534,9 @@ export function createExamSession(options: ExamSessionOptions): ExamSession {
 
   function nextRunAt(now: number): number | null {
     if (!canSync() || inFlight) return null;
-    if (failures > 0) return retryAt;
-    if (needsRefresh || status === 'submitting') return now;
+    if (failures > 0) return Math.max(retryAt, submitNotBefore);
+    if (needsRefresh) return now;
+    if (status === 'submitting') return Math.max(now, submitNotBefore);
     return Math.min(dueAt ?? Infinity, typingDueAt ?? Infinity, lastSentAt + EXAM.heartbeatMs);
   }
 
@@ -768,10 +781,16 @@ export function createExamSession(options: ExamSessionOptions): ExamSession {
       return;
     }
     if (unconfirmedExpiry !== null) {
-      if (response.deadlineAt > unconfirmedExpiry && response.deadlineAt > serverNow().ms) {
-        // The time was extended while this page counted down to the old deadline: the test goes on.
+      const left = response.deadlineAt - serverNow().ms;
+      if (left > 0 && (response.deadlineAt > unconfirmedExpiry || left > tuning.expiryMarginMs)) {
+        // The time was extended while this page counted down to the old deadline, or this page's clock was
+        // well ahead of the server's: the test goes on, and the countdown now follows the server again.
         status = 'active';
         submitTrigger = null;
+      } else {
+        // The server stamped `serverNow` before the response travelled here, so a submit sent this long
+        // after its arrival cannot reach the server before the deadline.
+        submitNotBefore = now + Math.max(0, response.deadlineAt - response.serverNow);
       }
       unconfirmedExpiry = null;
     }
@@ -869,10 +888,9 @@ export function createExamSession(options: ExamSessionOptions): ExamSession {
   function finish(result: Omit<EndedState, 'message'>): void {
     settle();
     status = 'submitted';
-    // The server records a submit request as the candidate's own, also the one this page sent at zero.
-    const shown =
-      submitTrigger === 'time_expired' && result.reason === 'candidate' ? 'time_expired' : result.reason;
-    ended = { ...result, message: endedText(shown, maxViolations) };
+    // The reason is the server's record, the same one the organisers see: a submit that reached the server
+    // at or after the deadline is "time ran out", whoever sent it.
+    ended = { ...result, message: endedText(result.reason, maxViolations) };
     warning = null;
     notice = null;
     timeWarning = null;
@@ -910,6 +928,7 @@ export function createExamSession(options: ExamSessionOptions): ExamSession {
     status = 'submitting';
     submitTrigger = trigger;
     unconfirmedExpiry = trigger === 'time_expired' ? deadlineAt : null;
+    submitNotBefore = 0;
     counting = false;
     warning = null;
     timeWarning = null;

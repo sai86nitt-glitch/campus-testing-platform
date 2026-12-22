@@ -10,7 +10,7 @@
  *   await h.transport.respond();
  */
 import { EXAM, LIMITS, type AttemptStatus, type SubmitReason } from '../../../../../../shared/constants';
-import { eventDef, isEventEnabled } from '../../../../../../shared/proctor';
+import { canUpgradeEventType, eventDef, isEventEnabled } from '../../../../../../shared/proctor';
 import { syncSchema } from '../../../../../../shared/schemas';
 import { isAnswered } from '../../../../../../shared/scoring';
 import type {
@@ -205,7 +205,8 @@ export class FakeServer {
     if (this.status === 'submitted') return;
     this.status = 'submitted';
     this.submitReason = reason;
-    this.submittedAt = reason === 'time_expired' ? this.deadlineAt : this.now();
+    // Nothing is recorded as submitted after the deadline.
+    this.submittedAt = reason === 'time_expired' ? this.deadlineAt : Math.min(this.now(), this.deadlineAt);
   }
 
   handle(kind: 'sync' | 'submit', body: SyncRequest): SyncResponse | SubmitResponse {
@@ -244,11 +245,14 @@ export class FakeServer {
         if (this.ignoreEvents || !isEventEnabled(event.type, this.proctoring)) continue;
         const known = this.events.get(event.id);
         if (known) {
-          // An update changes the duration and the details, never the type.
+          // A "still open" record that arrives after the end of the episode is stale and changes nothing.
+          const stale = event.durationMs == null && known.durationMs != null;
           this.events.set(event.id, {
             ...known,
+            // The type only moves along shared/proctor's upgrade path (focus_lost → tab_switch).
+            type: canUpgradeEventType(known.type, event.type) ? event.type : known.type,
             durationMs: event.durationMs ?? known.durationMs,
-            meta: event.meta ?? known.meta,
+            meta: stale ? known.meta : (event.meta ?? known.meta),
           });
           continue;
         }
@@ -257,7 +261,8 @@ export class FakeServer {
         if (eventDef(event.type).severity === 'violation') this.violationCount += 1;
       }
       if (this.maxViolations > 0 && this.violationCount >= this.maxViolations) this.end('violation_limit');
-      if (kind === 'submit') this.end('candidate');
+      // A submit that arrives at or after the deadline is the time running out, whoever sent it.
+      if (kind === 'submit') this.end(this.now() >= this.deadlineAt ? 'time_expired' : 'candidate');
     }
     const ackedSeqs: Record<number, number> = {};
     if (wasRunning) {

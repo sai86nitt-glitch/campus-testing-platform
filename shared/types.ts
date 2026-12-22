@@ -513,6 +513,12 @@ export interface ClientInfo {
   pointerCoarse?: boolean;
   /** matchMedia('(hover: none)'): the primary pointer cannot hover. */
   hoverNone?: boolean;
+  /**
+   * A random identifier this browser profile keeps in localStorage (no meaning beyond "the same browser as
+   * before"). Lets a resume tell a candidate coming back in the same browser from the test being opened in
+   * another one. Absent when the browser does not allow storage.
+   */
+  browserId?: string;
 }
 
 export interface StartRequest {
@@ -522,6 +528,8 @@ export interface StartRequest {
 export interface StartResponse {
   attemptToken: string;
   exam: ExamPayload;
+  /** False when this request created the attempt, true when it continued one. Absent on older servers. */
+  resumed?: boolean;
 }
 
 interface ExamQuestionBase {

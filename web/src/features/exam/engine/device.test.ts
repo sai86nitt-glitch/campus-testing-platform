@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkClientRequirements } from '../../../../../shared/device';
 import { clientInfoSchema } from '../../../../../shared/schemas';
 import type { ClientInfo } from '../../../../../shared/types';
-import { collectClientInfo, isStorageUsable, runSystemCheck } from './device';
+import { BROWSER_ID_KEY, browserId, collectClientInfo, isStorageUsable, runSystemCheck } from './device';
 import { MemoryStorage, PROCTORING_OFF } from './testing/fakes';
 
 interface Device {
@@ -222,7 +222,63 @@ describe('collectClientInfo', () => {
       uaMobile: false,
       pointerCoarse: false,
       hoverNone: false,
+      browserId: info.browserId!,
     } satisfies Required<ClientInfo>);
+    expect(info.browserId).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  describe('browserId', () => {
+    const device = { userAgent: UA.chromeWindows, screen: [1366, 768] as [number, number] };
+
+    it('is created once and stays the same for every later page in this browser', () => {
+      const storage = new MemoryStorage();
+      const first = collectClientInfo(fakeWindow({ ...device, storage })).browserId;
+      expect(storage.getItem(BROWSER_ID_KEY)).toBe(first);
+      expect(collectClientInfo(fakeWindow({ ...device, storage })).browserId).toBe(first);
+      expect(browserId(fakeWindow({ ...device, storage }))).toBe(first);
+      // The system check before the start already reports it.
+      expect(runSystemCheck(PROCTORING_OFF, fakeWindow({ ...device, storage })).clientInfo.browserId).toBe(
+        first,
+      );
+    });
+
+    it('differs between browsers', () => {
+      const one = browserId(fakeWindow(device));
+      const other = browserId(fakeWindow(device));
+      expect(one).not.toBe(other);
+    });
+
+    it('replaces a stored value the server would refuse', () => {
+      for (const bad of ['', 'short', 'has spaces in it', 'x'.repeat(65)]) {
+        const storage = new MemoryStorage();
+        storage.setItem(BROWSER_ID_KEY, bad);
+        const id = browserId(fakeWindow({ ...device, storage }));
+        expect(id).toMatch(/^[0-9a-f]{32}$/);
+        expect(storage.getItem(BROWSER_ID_KEY)).toBe(id);
+      }
+    });
+
+    it('is left out when the browser cannot keep it, and the rest is still accepted by the server', () => {
+      const blocked = collectClientInfo(fakeWindow({ ...device, storage: 'blocked' }));
+      expect('browserId' in blocked).toBe(false);
+      expect(clientInfoSchema.safeParse(blocked).success).toBe(true);
+
+      const full = new MemoryStorage();
+      full.setItem = () => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      };
+      expect(browserId(fakeWindow({ ...device, storage: full }))).toBeUndefined();
+
+      // A storage that accepts writes and forgets them would hand out a new label on every load.
+      const forgetful = new MemoryStorage();
+      forgetful.setItem = () => undefined;
+      expect(browserId(fakeWindow({ ...device, storage: forgetful }))).toBeUndefined();
+    });
+
+    it('passes the schema of the start request', () => {
+      const info = collectClientInfo(fakeWindow(device));
+      expect(clientInfoSchema.parse(info).browserId).toBe(info.browserId);
+    });
   });
 
   it('reports null, not false, for what the browser cannot tell', () => {
