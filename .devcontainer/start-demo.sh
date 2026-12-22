@@ -20,5 +20,12 @@ fi
 echo
 echo "Admin console: ${BASE_URL:-http://localhost:${PORT}}/admin"
 echo "Sign in with:  admin@example.com / admin12345"
+if [ -n "${CODESPACE_NAME:-}" ]; then
+  echo
+  echo "Only you can open that address. To let other people open it:"
+  echo "  1. Change the admin password first: account menu (top right) > Account > Change password."
+  echo "  2. In the Ports tab, right-click port ${PORT} > Port Visibility > Public."
+  echo "It stays public while this codespace is running and is private again after a restart."
+fi
 echo
 exec npm start

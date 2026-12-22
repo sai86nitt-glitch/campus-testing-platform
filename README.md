@@ -30,7 +30,10 @@ students take in their own browser, with proctoring signals and an Excel report 
 **Without installing anything:** on GitHub, open **Code → Codespaces → Create codespace** on this
 repository. The codespace builds the app, loads the demo data and starts it; when the terminal prints the
 address of the admin console, open it (or the forwarded port 3000 in the **Ports** tab) and sign in with
-the development account below. The forwarded address is private to your GitHub account.
+the development account below. The forwarded address is private to your GitHub account. To let other
+people open the demo, change the admin password (account menu → **Account**), then make the port public:
+**Ports** tab → right-click port 3000 → **Port Visibility** → **Public**. Anyone with the address can
+then open it for as long as the codespace is running.
 
 **On your own computer:** requires Node.js 22.
 
