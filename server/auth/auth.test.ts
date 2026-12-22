@@ -48,6 +48,28 @@ describe('admin auth', () => {
     expect(a.body).toEqual(b.body);
   });
 
+  it('locks an account after ten failed sign-ins, and never counts the successful ones', async () => {
+    const signIn = (password: string) =>
+      h.anon.post('/api/admin/auth/login').send({ email: TEST_ADMIN.email, password });
+    // A team sharing one account signs in far more often than the limit allows guesses.
+    for (let i = 0; i < 12; i++) expect((await signIn(TEST_ADMIN.password)).status).toBe(200);
+    for (let i = 0; i < 10; i++) expect((await signIn('wrong-password')).status).toBe(401);
+
+    const locked = await signIn(TEST_ADMIN.password);
+    expect(locked.status).toBe(429);
+    expect(locked.body.error).toMatchObject({
+      code: 'rate_limited',
+      message: 'Too many sign-in attempts for this account. Try again in 15 minutes.',
+    });
+    expect(Number(locked.headers['retry-after'])).toBeGreaterThan(0);
+    // The lock is per account: a colleague is not affected by it.
+    const other = await insertTestAdmin(h.ctx, { email: 'colleague@test.local' });
+    const colleague = await h.anon
+      .post('/api/admin/auth/login')
+      .send({ email: other.email, password: TEST_ADMIN.password });
+    expect(colleague.status).toBe(200);
+  });
+
   it('validates the login body', async () => {
     const res = await h.anon.post('/api/admin/auth/login').send({ email: 'not-an-email', password: 'x' });
     expect(res.status).toBe(400);

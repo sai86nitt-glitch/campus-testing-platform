@@ -8,16 +8,13 @@ import {
   testSettings,
 } from '../../db/queries';
 import type { CandidateRow } from '../../db/rows';
-import { randomToken, safeEqual } from '../../lib/crypto';
+import { linkToken, safeEqual } from '../../lib/crypto';
 import { HttpError } from '../../lib/errors';
 import { parse, type FieldIssue } from '../../lib/validate';
 import { CANDIDATE_FIELD_LABELS, CANDIDATE_OPTIONAL_FIELDS } from '../../../shared/constants';
 import { registerSchema } from '../../../shared/schemas';
 import type { CandidateFieldSettings } from '../../../shared/types';
 import { requiredAccessCode, testAvailability, unavailableError } from './availability';
-
-/** Same entropy as the invite tokens the admin console creates (16 random bytes, URL-safe). */
-const INVITE_TOKEN_BYTES = 16;
 
 export const unknownTestLink = () =>
   new HttpError('not_found', 'This test link is not valid. Check the link you were given and try again.');
@@ -99,7 +96,7 @@ export function registerCandidate(ctx: AppContext, shareToken: string, rawBody: 
       .get(test.id, body.email) as CandidateRow | undefined;
 
     if (!existing) {
-      const inviteToken = randomToken(INVITE_TOKEN_BYTES);
+      const inviteToken = linkToken();
       db.prepare(
         `INSERT INTO candidates (test_id, name, email, roll_number, college, branch, phone, invite_token, source,
                                  created_at)

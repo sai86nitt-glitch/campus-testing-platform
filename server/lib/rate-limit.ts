@@ -20,11 +20,22 @@ export interface RateLimitOptions {
  * Small fixed-window in-memory limiter (single-process app). Keys default to the client IP; remember that
  * a whole campus can sit behind one NAT address, so keep per-IP limits on candidate routes generous.
  */
-export function rateLimit(options: RateLimitOptions): RequestHandler & { reset(): void } {
+export interface RateLimiter extends RequestHandler {
+  /** Forgets every count. */
+  reset(): void;
+  /**
+   * Takes back the hit this request was counted with. For limits that exist to stop guessing (sign-in): a
+   * request that turned out to be legitimate must not use up the attempts of the people who make it often.
+   */
+  refund(req: Request): void;
+}
+
+export function rateLimit(options: RateLimitOptions): RateLimiter {
   const buckets = new Map<string, Bucket>();
   let lastSweep = Date.now();
+  const keyOf = (req: Request) => (options.key ? options.key(req) : (req.ip ?? 'unknown'));
   const handler = (req: Request, _res: Response, next: NextFunction) => {
-    const key = options.key ? options.key(req) : (req.ip ?? 'unknown');
+    const key = keyOf(req);
     if (key == null) return next();
     const now = Date.now();
     if (now - lastSweep > options.windowMs) {
@@ -46,5 +57,10 @@ export function rateLimit(options: RateLimitOptions): RequestHandler & { reset()
     }
     next();
   };
-  return Object.assign(handler, { reset: () => buckets.clear() });
+  const refund = (req: Request) => {
+    const key = keyOf(req);
+    const bucket = key == null ? undefined : buckets.get(key);
+    if (bucket && bucket.count > 0) bucket.count--;
+  };
+  return Object.assign(handler, { reset: () => buckets.clear(), refund });
 }

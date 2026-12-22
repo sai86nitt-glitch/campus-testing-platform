@@ -63,7 +63,7 @@ export function checkClientRequirements(
       failures.push({
         id: 'single_monitor',
         message:
-          'An extra display is connected. Disconnect the second monitor or projector (or switch it to "duplicate"/"mirror" off and unplug it), then check again.',
+          'An extra display is connected. Unplug the second monitor or projector, or switch it off in the display settings of your computer, then check again.',
       });
     }
   }

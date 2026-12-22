@@ -4,16 +4,13 @@ import type { AppContext } from '../../context';
 import { tx, type Db } from '../../db';
 import { audit, getAttemptRowByCandidate, getCandidateRow } from '../../db/queries';
 import type { CandidateRow } from '../../db/rows';
-import { randomToken } from '../../lib/crypto';
+import { linkToken } from '../../lib/crypto';
 import { conflict, notFound } from '../../lib/errors';
 import type { candidateInputSchema, candidatePatchSchema } from '../../../shared/schemas';
 import { requireTestRow } from './tests';
 
 export type CandidateInputBody = z.output<typeof candidateInputSchema>;
 export type CandidatePatchBody = z.output<typeof candidatePatchSchema>;
-
-/** The personal link is the candidate's only credential, so its token must not be guessable. */
-const INVITE_TOKEN_BYTES = 16;
 
 function requireCandidateRow(db: Db, candidateId: number): CandidateRow {
   const row = getCandidateRow(db, candidateId);
@@ -51,7 +48,7 @@ function candidateInserter(
       input.college ?? '',
       input.branch ?? '',
       input.phone ?? '',
-      randomToken(INVITE_TOKEN_BYTES),
+      linkToken(),
       now,
     );
     return info.changes === 1 ? Number(info.lastInsertRowid) : null;

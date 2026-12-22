@@ -33,14 +33,12 @@ describe('request handling', () => {
   it('keeps the ordinary limit on every other route', async () => {
     const h = await createHarness();
     const test = seedTest(h.ctx);
-    const res = await h.agent
-      .post(`/api/admin/tests/${test.id}/questions`)
-      .send({
-        type: 'subjective',
-        body: 'x',
-        marks: 1,
-        modelAnswer: 'y'.repeat(LIMITS.jsonBodyMaxBytes + 1),
-      });
+    const res = await h.agent.post(`/api/admin/tests/${test.id}/questions`).send({
+      type: 'subjective',
+      body: 'x',
+      marks: 1,
+      modelAnswer: 'y'.repeat(LIMITS.jsonBodyMaxBytes + 1),
+    });
     expect(res.status).toBe(413);
     expect(res.body.error.code).toBe('payload_too_large');
     await h.close();

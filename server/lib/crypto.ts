@@ -5,6 +5,15 @@ export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString('base64url');
 }
 
+/**
+ * Entropy of the tokens in links people pass around (/t/:shareToken, /c/:inviteToken). The link is the only
+ * credential behind it, so it must not be guessable; 16 bytes keep it short enough to read out or retype.
+ */
+export const LINK_TOKEN_BYTES = 16;
+
+/** A token for a share link or a personal link. */
+export const linkToken = (): string => randomToken(LINK_TOKEN_BYTES);
+
 /** Short random id for things like MCQ option ids. */
 export function shortId(bytes = 6): string {
   return randomBytes(bytes).toString('base64url');

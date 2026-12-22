@@ -10,7 +10,10 @@ export function openDatabase(path: string): Db {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
-  db.pragma('synchronous = NORMAL');
+  // FULL, not NORMAL: an answer the server has acknowledged must survive a power cut of the host. The
+  // candidate's browser stops re-sending an answer once it is acknowledged, so nothing else would bring it
+  // back. The price is one fsync per write, a few milliseconds.
+  db.pragma('synchronous = FULL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   migrate(db);

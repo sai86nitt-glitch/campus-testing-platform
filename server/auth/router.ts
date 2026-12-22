@@ -14,6 +14,8 @@ export function createAuthRouter(ctx: AppContext): Router {
   const router = Router();
   const admin = requireAdmin(ctx);
 
+  // Both limits count failed attempts only (see the refunds below): they are there to stop password
+  // guessing, and a team that shares an account and signs in on many computers is not guessing.
   const loginIpLimit = rateLimit({
     windowMs: 15 * 60_000,
     max: 50,
@@ -33,6 +35,8 @@ export function createAuthRouter(ctx: AppContext): Router {
       ip: clientIp(req),
       userAgent: req.get('user-agent') ?? null,
     });
+    loginIpLimit.refund(req);
+    loginEmailLimit.refund(req);
     res.cookie(ADMIN_COOKIE, result.token, cookieOptions(ctx, req, ctx.config.sessionTtlMs));
     audit(ctx.db, ctx.now(), result.admin.id, 'admin.login', 'admin', result.admin.id);
     const response: RouteResponse<'POST /api/admin/auth/login'> = { admin: result.admin };

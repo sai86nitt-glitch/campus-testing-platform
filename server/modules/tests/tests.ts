@@ -8,7 +8,7 @@ import { tx, type Db } from '../../db';
 import { audit, getTestRow, listQuestions, testHasAttempts, testSettings } from '../../db/queries';
 import { insertQuestion, type ParsedQuestionInput } from '../../db/questions';
 import type { TestRow } from '../../db/rows';
-import { randomToken } from '../../lib/crypto';
+import { linkToken } from '../../lib/crypto';
 import { conflict, HttpError, notFound } from '../../lib/errors';
 import { parse } from '../../lib/validate';
 import {
@@ -25,9 +25,6 @@ import type { Question, QuestionCounts, TestDetail, TestSettings, TestSummary } 
 
 export type TestInputBody = z.output<typeof testInputSchema>;
 export type TestPatchBody = z.output<typeof testPatchSchema>;
-
-/** The share link is the only thing protecting an open test from strangers, so it must not be guessable. */
-const SHARE_TOKEN_BYTES = 16;
 
 // ───────────────────────────── lookups shared with questions.ts / candidates.ts ─────────────────────────────
 
@@ -244,7 +241,7 @@ function insertDraft(db: Db, test: NewTest, adminId: number, now: number): numbe
       test.instructions,
       test.durationMinutes,
       test.accessMode,
-      randomToken(SHARE_TOKEN_BYTES),
+      linkToken(),
       test.accessCode,
       test.startsAt,
       test.endsAt,
