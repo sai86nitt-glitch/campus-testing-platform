@@ -249,8 +249,9 @@ function RulesCard() {
           <li>Memory: {PYTHON.memoryLimitMb} MB</li>
           <li>Printed output: {PYTHON.maxOutputBytes / (1024 * 1024)} MB</li>
           <li>
-            Recursion through <Code>functools.lru_cache</Code> or <Code>cache</Code> fails beyond about 50
-            nested calls. Plain recursion that keeps results in a dictionary goes much deeper.
+            Recursion through <Code>functools.lru_cache</Code> or <Code>cache</Code> ends with a{' '}
+            <Code>RecursionError</Code> beyond about 150 nested calls, whatever the recursion limit is set to.
+            Plain recursion that keeps results in a dictionary goes much deeper.
           </li>
           <li>
             Expect programs to take 5 to 10 times as long as in a normally installed Python. Times also depend

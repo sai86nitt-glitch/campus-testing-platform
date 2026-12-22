@@ -14,6 +14,51 @@ import { WASI, File, OpenFile, PreopenDirectory, Fd, wasi as defs } from '@bjorn
 
 const WASM_PAGE = 65536;
 
+/**
+ * Memory layout of runtime/python/python.wasm, in 64 KiB pages (scripts/prepare-python-runtime.mjs makes it):
+ *
+ *   [0, upstreamInitialPages)   what upstream ships: its old 512 KiB stack (unused now), static data, heap
+ *   then guardPages             never written by a correct run
+ *   then stackPages             the C stack; it grows downwards, towards the guard
+ *   above initialPages          memory the program allocates while it runs
+ *
+ * A stack that overflows runs into the guard before it reaches the heap, and WebAssembly has no trap for
+ * that, so the runner looks at the guard after every run.
+ *
+ * Why 16 MiB: recursion that CPython counts (calls, comparisons, repr, …) stops at its limit of 500 nested C
+ * calls with a RecursionError and was measured to need 2.1 MiB at most. Recursion it does not count (a chain
+ * of 200,000 nested iterators, the hash of a deeply nested tuple) is stopped by the engine's own call stack
+ * instead; with the 4 MB call stack of a server worker thread that happened at 5.2 MiB (1.3 MiB in a browser).
+ */
+export const PYTHON_MEMORY_LAYOUT = Object.freeze({
+  upstreamInitialPages: 160,
+  guardPages: 16,
+  stackPages: 256,
+  initialPages: 160 + 16 + 256,
+});
+
+/** Added after an uncaught RecursionError. */
+export const RECURSION_NOTE =
+  '\nNote: recursion is limited here. Plain recursion stops at sys.setrecursionlimit() (1000 unless the ' +
+  'program raises it). Recursion through functions written in C, such as functools.lru_cache, ' +
+  'functools.cache, sorted(key=...) or map(), stops at about 150 levels whatever that limit is: use a ' +
+  'dictionary as the cache, or a loop.\n';
+
+/** A trap this close to the memory cap is the allocator giving up, whatever the engine calls it. */
+const NEAR_CAP_BYTES = 8 * 1024 * 1024;
+
+/**
+ * True when anything was written into the guard zone below the C stack: the stack overflowed, and what the
+ * program did after that cannot be trusted.
+ * @param {ArrayBufferLike} buffer the instance's memory
+ */
+export function stackGuardTouched(buffer) {
+  const { upstreamInitialPages, guardPages } = PYTHON_MEMORY_LAYOUT;
+  const words = new Uint32Array(buffer, upstreamInitialPages * WASM_PAGE, (guardPages * WASM_PAGE) / 4);
+  for (let i = 0; i < words.length; i += 1) if (words[i] !== 0) return true;
+  return false;
+}
+
 class OutputLimitError extends Error {}
 
 /** A write-only character device. Being a "tty" makes Python line-buffer stdout, so output written
@@ -101,6 +146,11 @@ export function runPythonSync(module, options) {
   const t0 = performance.now();
   try {
     instance = new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi.wasiImport });
+    const initialBytes = /** @type {WebAssembly.Memory} */ (instance.exports.memory).buffer.byteLength;
+    if (initialBytes !== PYTHON_MEMORY_LAYOUT.initialPages * WASM_PAGE) {
+      // With another layout the guard zone would lie in the heap and every run would look like an overflow.
+      throw new Error('python.wasm is not the runtime prepared by scripts/prepare-python-runtime.mjs');
+    }
     exitCode = wasi.start(/** @type {any} */ (instance));
   } catch (e) {
     if (!(e instanceof OutputLimitError)) {
@@ -111,9 +161,12 @@ export function runPythonSync(module, options) {
 
   let memoryBytes = 0;
   let memoryMaxBytes = 0;
+  let stackOverflow = false;
   if (instance) {
     const memory = /** @type {WebAssembly.Memory} */ (instance.exports.memory);
     memoryBytes = memory.buffer.byteLength;
+    stackOverflow =
+      memoryBytes >= PYTHON_MEMORY_LAYOUT.initialPages * WASM_PAGE && stackGuardTouched(memory.buffer);
   }
   if (options.memoryMaxPages) memoryMaxBytes = options.memoryMaxPages * WASM_PAGE;
 
@@ -126,6 +179,7 @@ export function runPythonSync(module, options) {
     timeMs,
     memoryBytes,
     memoryMaxBytes,
+    stackOverflow,
   };
 }
 
@@ -140,10 +194,16 @@ export function toRunResult(raw) {
   let stderr = raw.stderr;
   if (raw.outputTruncated) {
     status = 'output_limit';
-  } else if (raw.trap != null) {
+  } else if (raw.trap != null || raw.stackOverflow) {
     status = 'runtime_error';
-    const stack = /call stack|stack overflow|recursion/i.test(raw.trap);
-    const oom = /out of memory|memory access out of bounds|allocation failed/i.test(raw.trap);
+    const trap = raw.trap ?? '';
+    // The engine's own call stack ("Maximum call stack size exceeded") or the guard below the C stack.
+    const stack = raw.stackOverflow === true || /call stack|stack overflow|recursion/i.test(trap);
+    const nearCap = raw.memoryMaxBytes > 0 && raw.memoryBytes >= raw.memoryMaxBytes - NEAR_CAP_BYTES;
+    // The allocator aborts (unreachable) when it cannot return memory it has just been given at the cap.
+    const oom =
+      !stack &&
+      (/out of memory|allocation failed/i.test(trap) || (nearCap && /unreachable|out of bounds/i.test(trap)));
     if (oom) status = 'memory_limit';
     stderr +=
       (stderr && !stderr.endsWith('\n') ? '\n' : '') +
@@ -151,12 +211,14 @@ export function toRunResult(raw) {
         ? 'The program crashed: recursion too deep (interpreter stack exhausted).\n'
         : oom
           ? 'The program crashed: out of memory.\n'
-          : `The program crashed: ${raw.trap}\n`);
+          : `The program crashed: ${trap}\n`);
   } else if (raw.exitCode !== 0) {
     status = 'runtime_error';
     const atCap = raw.memoryMaxBytes > 0 && raw.memoryBytes >= raw.memoryMaxBytes - 2 * WASM_PAGE;
     if (/(^|\n)MemoryError\b/.test(raw.stderr) || (atCap && /MemoryError/.test(raw.stderr)))
       status = 'memory_limit';
+    // The same program may run on the candidate's own computer: this build's limit is lower than theirs.
+    else if (/(^|\n)RecursionError: [^\n]*\n?$/.test(raw.stderr)) stderr += RECURSION_NOTE;
   }
   return {
     status,

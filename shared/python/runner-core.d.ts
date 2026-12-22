@@ -24,7 +24,20 @@ export interface RawRunResult {
   timeMs: number;
   memoryBytes: number;
   memoryMaxBytes: number;
+  /** Something was written into the guard zone below the C stack (see PYTHON_MEMORY_LAYOUT). */
+  stackOverflow?: boolean;
 }
+
+/** Memory layout of the prepared runtime, in 64 KiB pages. */
+export const PYTHON_MEMORY_LAYOUT: Readonly<{
+  upstreamInitialPages: number;
+  guardPages: number;
+  stackPages: number;
+  initialPages: number;
+}>;
+export function stackGuardTouched(buffer: ArrayBufferLike): boolean;
+/** Added to stderr after an uncaught RecursionError. */
+export const RECURSION_NOTE: string;
 
 export function runPythonSync(module: WebAssembly.Module, options: RunOptions): RawRunResult;
 export function toRunResult(raw: RawRunResult): RunResult;

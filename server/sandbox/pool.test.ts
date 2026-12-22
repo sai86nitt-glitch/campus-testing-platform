@@ -50,6 +50,82 @@ describe('PythonPool', () => {
     expect(r.stderr).toContain('MemoryError');
   });
 
+  describe('recursion', () => {
+    const memoised = (n: number) =>
+      [
+        'import functools, sys',
+        'sys.setrecursionlimit(1_000_000)',
+        '@functools.lru_cache(maxsize=None)',
+        'def fib(n):',
+        '    return n if n < 2 else fib(n - 1) + fib(n - 2)',
+        `print(fib(${n}))`,
+        '',
+      ].join('\n');
+
+    it('runs recursion through lru_cache 150 levels deep', async () => {
+      // Upstream's 512 KiB stack overflowed at about 60 levels.
+      const r = await pool.run({ code: memoised(150) });
+      expect(r).toMatchObject({ status: 'ok', exitCode: 0, stdout: '9969216677189303386214405760200\n' });
+    });
+
+    it('ends deeper recursion through C code with a RecursionError, not a crash', async () => {
+      const r = await pool.run({ code: memoised(5000) });
+      expect(r.status).toBe('runtime_error');
+      expect(r.exitCode).toBe(1);
+      expect(r.stderr).toContain('RecursionError: maximum recursion depth exceeded');
+      expect(r.stderr).toContain('Note: recursion is limited here.');
+      expect(r.stderr).not.toContain('The program crashed');
+    });
+
+    it('lets the program catch that RecursionError and carry on', async () => {
+      const code = [
+        'import functools',
+        '@functools.cache',
+        'def depth(n):',
+        '    return 0 if n == 0 else 1 + depth(n - 1)',
+        'try:',
+        '    depth(100_000)',
+        'except RecursionError:',
+        '    print("too deep")',
+        'print(depth(100))',
+        '',
+      ].join('\n');
+      expect(await pool.run({ code })).toMatchObject({ status: 'ok', stdout: 'too deep\n100\n', stderr: '' });
+    });
+
+    it('runs plain recursion as deep as the recursion limit allows', async () => {
+      const code = [
+        'import sys',
+        'sys.setrecursionlimit(200_000)',
+        'def depth(n):',
+        '    return 0 if n == 0 else 1 + depth(n - 1)',
+        'print(depth(50_000))',
+        '',
+      ].join('\n');
+      expect(await pool.run({ code })).toMatchObject({ status: 'ok', stdout: '50000\n' });
+    });
+
+    it('reports recursion that CPython does not count as too deep, and recovers', async () => {
+      // 200,000 nested iterators: no Python frames, so no RecursionError; the engine's call stack ends it.
+      const code = 'it = iter([1])\nfor _ in range(200_000):\n    it = map(abs, it)\nprint(sum(it))\n';
+      const r = await pool.run({ code, timeLimitMs: 30_000 });
+      expect(r.status).toBe('runtime_error');
+      expect(r.exitCode).toBeNull();
+      expect(r.stderr).toContain('The program crashed: recursion too deep');
+      expect(await pool.run({ code: 'print("ok")' })).toMatchObject({ status: 'ok', stdout: 'ok\n' });
+    });
+  });
+
+  it('enforces a single allocation at the edge of the memory cap', async () => {
+    // The allocator aborts instead of raising MemoryError in a narrow band just below the cap.
+    for (const mb of [200, 229, 230, 231, 300]) {
+      const r = await pool.run({ code: `x = bytearray(${mb} * 1024 * 1024)\nprint(len(x))\n` });
+      if (mb === 200) expect(r).toMatchObject({ status: 'ok', stdout: `${200 * 1024 * 1024}\n` });
+      else if (mb === 300) expect(r.status).toBe('memory_limit');
+      else expect(['ok', 'memory_limit']).toContain(r.status);
+    }
+  });
+
   it('enforces the output cap', async () => {
     const r = await pool.run({ code: 'while True:\n    print("x" * 1000)\n', maxOutputBytes: 10_000 });
     expect(r.status).toBe('output_limit');

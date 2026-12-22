@@ -106,7 +106,9 @@ export class PythonPool implements PythonRunner {
     const worker = new Worker(new URL('./python-worker.mjs', import.meta.url), {
       workerData: { module: this.module, memoryMaxPages: this.memoryMaxPages },
       // The WASM linear memory is not part of the JS heap; these only bound the worker's own JS state.
-      resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 },
+      // The call stack is pinned because it is what stops recursion that CPython does not count, and the
+      // C stack inside the module is sized for it (PYTHON_MEMORY_LAYOUT in shared/python/runner-core.js).
+      resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32, stackSizeMb: 4 },
       stdout: false,
       stderr: false,
     });

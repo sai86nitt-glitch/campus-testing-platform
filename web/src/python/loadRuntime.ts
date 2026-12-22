@@ -5,7 +5,7 @@ import wasmUrl from '../../../runtime/python/python.wasm?url';
  * Size of runtime/python/python.wasm. Only the denominator of the progress bar: production serves the file
  * compressed, and then Content-Length counts compressed bytes while the page sees decompressed ones.
  */
-const RUNTIME_BYTES = 13_343_825;
+const RUNTIME_BYTES = 13_343_826;
 
 /** Without a single new byte for this long the download is given up, so that the user can retry. */
 const STALL_TIMEOUT_MS = 45_000;
