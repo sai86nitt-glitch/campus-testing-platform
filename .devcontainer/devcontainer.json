@@ -1,0 +1,10 @@
+{
+  "name": "Campus Testing Platform (demo)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm ci && npm run build",
+  "postAttachCommand": "bash .devcontainer/start-demo.sh",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "Campus Testing Platform", "onAutoForward": "openBrowser" }
+  }
+}

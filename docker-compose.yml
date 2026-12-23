@@ -1,0 +1,19 @@
+# Quick start:  cp .env.example .env  (set ADMIN_EMAIL / ADMIN_PASSWORD / BASE_URL)  then  docker compose up -d --build
+# Put a TLS-terminating reverse proxy (Caddy, nginx, a cloud load balancer) in front and set TRUST_PROXY=1:
+# multi-monitor detection only works over HTTPS.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      DATA_DIR: /data
+    ports:
+      - '3000:3000'
+    volumes:
+      - ctp-data:/data
+
+volumes:
+  ctp-data:
